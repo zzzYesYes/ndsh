@@ -599,7 +599,7 @@ function M._on_send(conv, text)
   if commands.is_wire_command(text) then
     -- Mode-setting commands (/plan, /goal, /compact) are not conversation
     -- content: dim notice, no user block, no auto-title.
-    conv:apply_op({ op = "notice", text = text })
+    conv:apply_op({ op = "notice", text = commands.wire_notice(text) })
   else
     auto_title(conv, text)
     conv:echo_user(text)

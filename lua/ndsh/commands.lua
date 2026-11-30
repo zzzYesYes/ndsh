@@ -72,6 +72,18 @@ function M.is_wire_command(text)
   return false
 end
 
+---Display text for a wire command's transcript notice: friendly form for
+---plan ("plan on" / "plan off"), slash stripped for the rest.
+---@param text string
+---@return string
+function M.wire_notice(text)
+  local cmd, args = text:match("^/(%S+)%s*(.-)%s*$")
+  if cmd == "plan" then
+    return args == "off" and "plan off" or "plan on"
+  end
+  return (text:gsub("^/", ""))
+end
+
 ---Completion for the input pane (:h complete-functions). Completes local
 ---and wire commands after a leading "/", stays silent otherwise.
 ---@param findstart integer

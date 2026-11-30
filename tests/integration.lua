@@ -292,14 +292,14 @@ local plan_on = vim.wait(10000, function()
   return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlanActive", 1, true) ~= nil
 end, 100)
 check("winbar shows plan mode after /plan", plan_on)
-check("wire command renders as a dim notice", chat_text():find("─ /plan ─", 1, true) ~= nil)
+check("wire command renders as a dim notice", chat_text():find("─ plan on ─", 1, true) ~= nil)
 check("wire command does not echo as a user message", count_yous() == yous_before)
 ndsh._on_send("/plan off")
 local plan_off = vim.wait(10000, function()
   return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlanInactive", 1, true) ~= nil
 end, 100)
 check("winbar greys out plan after /plan off", plan_off)
-check("wire command off also a notice", chat_text():find("─ /plan off ─", 1, true) ~= nil)
+check("wire command off also a notice", chat_text():find("─ plan off ─", 1, true) ~= nil)
 check("still no user echo", count_yous() == yous_before)
 
 -- 6c'. toggle_plan_mode drives the same wire path.
