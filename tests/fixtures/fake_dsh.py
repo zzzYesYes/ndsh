@@ -18,6 +18,9 @@ import time
 
 seq = 0
 
+# Per-session plan mode, toggled by bare /plan like the real runtime.
+plan_state = {}
+
 STORE = os.environ.get("FAKE_DSH_STORE")
 
 
@@ -75,7 +78,15 @@ def run_query(msg):
         "provider": "fake", "model": "fake-v1", "contextWindow": 128000,
     })
     if text.startswith("/plan"):
-        event(session_id, "plan/mode", {"active": text.strip() != "/plan off"})
+        stripped = text.strip()
+        if stripped == "/plan off":
+            active = False
+        elif stripped == "/plan on":
+            active = True
+        else:
+            active = not plan_state.get(session_id, False)
+        plan_state[session_id] = active
+        event(session_id, "plan/mode", {"active": active})
     event(session_id, "assistant/message", {
         "turn": 1, "step": 1,
         "message": {"content": [

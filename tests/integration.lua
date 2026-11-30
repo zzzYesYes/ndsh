@@ -272,20 +272,47 @@ check("chat 1 transcript survived the swap", chat_text():find("integration hello
 
 -- 6c. Plan/build mode from the wire drives the input pane winbar (the
 -- winbar option holds statusline syntax, so the mode group names match).
+-- Wire commands render as dim notices, never as user messages.
+local function count_yous()
+  local n = 0
+  for line in chat_text():gmatch("[^\n]+") do
+    if line == "❯ You" then
+      n = n + 1
+    end
+  end
+  return n
+end
 check(
   "winbar defaults to build mode",
   winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModeBuild", 1, true) ~= nil
 )
+local yous_before = count_yous()
 ndsh._on_send("/plan")
 local plan_on = vim.wait(10000, function()
   return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlan", 1, true) ~= nil
 end, 100)
 check("winbar shows plan mode after /plan", plan_on)
+check("wire command renders as a dim notice", chat_text():find("─ /plan ─", 1, true) ~= nil)
+check("wire command does not echo as a user message", count_yous() == yous_before)
 ndsh._on_send("/plan off")
 local plan_off = vim.wait(10000, function()
   return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModeBuild", 1, true) ~= nil
 end, 100)
 check("winbar returns to build after /plan off", plan_off)
+check("wire command off also a notice", chat_text():find("─ /plan off ─", 1, true) ~= nil)
+check("still no user echo", count_yous() == yous_before)
+
+-- 6c'. toggle_plan_mode drives the same wire path.
+ndsh.toggle_plan_mode()
+local plan_on2 = vim.wait(10000, function()
+  return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlan", 1, true) ~= nil
+end, 100)
+check("toggle_plan_mode flips to plan", plan_on2)
+ndsh.toggle_plan_mode()
+local plan_off2 = vim.wait(10000, function()
+  return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModeBuild", 1, true) ~= nil
+end, 100)
+check("toggle_plan_mode flips back to build", plan_off2)
 
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.

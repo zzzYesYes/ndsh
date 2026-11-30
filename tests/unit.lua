@@ -134,6 +134,17 @@ do
   local mode = projection.project({ type = "plan/mode", data = { active = true } })
   check("plan/mode projects a mode op", #mode == 1 and mode[1].op == "mode" and mode[1].active == true)
 
+  check(
+    "wire command classification",
+    require("ndsh.commands").is_wire_command("/plan")
+      and require("ndsh.commands").is_wire_command("/goal ship it")
+      and require("ndsh.commands").is_wire_command("/compact")
+      and not require("ndsh.commands").is_wire_command("/new")
+      and not require("ndsh.commands").is_wire_command("/unknown-cmd")
+      and not require("ndsh.commands").is_wire_command("plan")
+      and not require("ndsh.commands").is_wire_command("hello /plan")
+  )
+
   local cancelled = projection.project({
     type = "turn/end",
     data = { turn = 1, reason = { kind = "aborted", reason = { kind = "user" } } },

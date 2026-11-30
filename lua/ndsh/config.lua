@@ -27,6 +27,8 @@ M.defaults = {
     model = nil, ---@type string|nil
     reasoning = nil, ---@type string|nil
     connect = nil, ---@type string|nil
+    --- Plan-mode toggle in the input pane (insert and normal mode).
+    plan_toggle = nil, ---@type string|nil
     new_session = nil, ---@type string|nil
     --- Optional buffer-local tab navigation inside panel windows. Useful
     --- when your global "tab" keys operate on buffers (e.g. barbar): they

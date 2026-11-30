@@ -54,6 +54,11 @@ function M.create(cfg, on_send, suffix)
   vim.keymap.set("n", "<Esc>", function()
     require("ndsh").cancel()
   end, { buffer = buf, desc = "Interrupt ndsh turn" })
+  if cfg.keys.plan_toggle then
+    vim.keymap.set({ "i", "n" }, cfg.keys.plan_toggle, function()
+      require("ndsh").toggle_plan_mode()
+    end, { buffer = buf, desc = "Toggle ndsh plan mode" })
+  end
   map_tab_nav(buf, cfg.keys)
   return buf
 end

@@ -30,6 +30,7 @@ Input pane:
   <CR>           Insert mode: plain newline. Normal mode: send.
   <C-x><C-u>     Complete slash command after a leading "/"
   <Esc>          Normal mode: interrupt the running turn (session/cancel)
+  <S-Tab>        Insert/normal: toggle plan mode (keys.plan_toggle)
 
 Window management:
   <C-w>h/j/k/l   Native window navigation works everywhere
@@ -110,6 +111,7 @@ ALL of them default to nil: ndsh defines no global mappings on its own.
   keys.model        model selector
   keys.reasoning    reasoning effort selector
   keys.connect      provider connect
+  keys.plan_toggle  plan-mode toggle (input pane, insert+normal)
   keys.new_session  new session
   keys.send         list of send keys in the input pane (default <C-s>)
   keys.tabnext      tabpage navigation inside panel windows

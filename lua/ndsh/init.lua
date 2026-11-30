@@ -596,8 +596,14 @@ function M._on_send(conv, text)
   if commands.run(conv, text) then
     return
   end
-  auto_title(conv, text)
-  conv:echo_user(text)
+  if commands.is_wire_command(text) then
+    -- Mode-setting commands (/plan, /goal, /compact) are not conversation
+    -- content: dim notice, no user block, no auto-title.
+    conv:apply_op({ op = "notice", text = text })
+  else
+    auto_title(conv, text)
+    conv:echo_user(text)
+  end
   touch(conv)
   -- Provisional until the first message: a composed prompt makes the
   -- session real even when the runtime is down (it fails over to a fresh
@@ -713,6 +719,13 @@ function M.stop_session()
   if state.runtime then
     state.runtime:stop()
   end
+end
+
+---Toggle plan mode on the active conversation by sending /plan on the
+---wire; the runtime's plan/mode event flips the winbar indicator.
+function M.toggle_plan_mode()
+  ensure_setup()
+  M._on_send(active_conversation(), "/plan")
 end
 
 ---Interrupt the active conversation's running turn (Esc in the panel).

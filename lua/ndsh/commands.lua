@@ -54,6 +54,24 @@ function M.wire_names()
   return { "compact", "goal", "plan" }
 end
 
+---Whether the text is a wire-routed command (/plan, /goal, /compact).
+---Wire commands set runtime state rather than conversation content, so the
+---send path renders them as a dim notice instead of a user message.
+---@param text string
+---@return boolean
+function M.is_wire_command(text)
+  local cmd = text:match("^/(%S+)")
+  if not cmd then
+    return false
+  end
+  for _, name in ipairs(M.wire_names()) do
+    if name == cmd then
+      return true
+    end
+  end
+  return false
+end
+
 ---Completion for the input pane (:h complete-functions). Completes local
 ---and wire commands after a leading "/", stays silent otherwise.
 ---@param findstart integer
