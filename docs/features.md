@@ -79,6 +79,18 @@ highlighting for local (`/new`, `/rename`) and runtime (`/compact`, `/goal`,
 `/plan`) commands. `keys.tabnext`/`tabprev` can remap buffer-style tab keys
 to real tabpages inside the panel.
 
+## Interrupt a turn
+
+`Esc` (normal mode, either pane) cancels the running turn — opencode-style.
+The wire settles it as an aborted turn with a dim "turn cancelled" notice
+and the status returns to idle. This rides on `session/cancel`, which the
+stock SDK server does not expose: ndsh installs
+[ndsh-dsh-wire-plus](https://github.com/zzzYesYes/dsh-wire-plus), a small
+cordis plugin that subclasses the stock server, and mounts it in the sdk
+profile in place of the stock server (setup does this automatically in the
+background when the managed bootstrap runtime is in use; a stock runtime
+just declines the method with a notify).
+
 ## Approvals and questions
 
 Tool approvals (`dsh.approval`) and structured user questions

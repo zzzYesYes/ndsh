@@ -50,6 +50,10 @@ function M.create(cfg, on_send, suffix)
     vim.keymap.set({ "i", "n" }, key, send, { buffer = buf, desc = "Send ndsh message" })
   end
   vim.keymap.set("n", "<CR>", send, { buffer = buf, desc = "Send ndsh message" })
+  -- Esc interrupts the running turn (no-op when idle), like opencode.
+  vim.keymap.set("n", "<Esc>", function()
+    require("ndsh").cancel()
+  end, { buffer = buf, desc = "Interrupt ndsh turn" })
   map_tab_nav(buf, cfg.keys)
   return buf
 end

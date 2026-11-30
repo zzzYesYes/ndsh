@@ -35,13 +35,11 @@ Per docs/upstream-sdk-plan.md, in priority order:
 6. `session/close` + `session/delete` — real deletion, not just detach.
 7. Approval requests carrying tool arguments/diffs — unblocks richer
    approval cards without callId correlation.
-8. Turn cancellation on the SDK wire (`session/cancel { sessionId }` →
-   `agent.cancel`). The agent core already supports it and the ACP profile
-   exposes it as session/cancel; only the SDK server lacks the method.
-   Enables Esc-to-interrupt in the panel (opencode-style). Interim option:
-   version-pinned patch of the managed runtime's sdk-jsonrpc-server.
-   Note: upstream accepts no external PRs — this likely means a fork or
-   waiting.
+8. ~~Turn cancellation on the SDK wire~~ — shipped via
+   [ndsh-dsh-wire-plus](https://github.com/zzzYesYes/dsh-wire-plus): a
+   cordis plugin subclassing the stock SDK server, mounted in place of it
+   via the profile patch layer. Esc cancels the running turn. Next wire-plus
+   candidates: `session/history`, `session/set_model`.
 9. ~~Runtime adapters beyond deepseek-official~~ — solved differently:
    the pi-ai adapter ships ~25 provider routes dormant; ndsh manages them
    programmatically (lua/ndsh/routes.lua writes the sdk profile patch).

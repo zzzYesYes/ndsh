@@ -234,6 +234,19 @@ function M.setup(opts)
   end
   -- Repair the managed pi-ai route block if it drifted from the store.
   require("ndsh.routes").sync(state.cfg)
+  -- Wire extensions (session/cancel): install + mount ndsh-dsh-wire-plus in
+  -- the background when the managed bootstrap runtime is in use; a no-op
+  -- once installed.
+  local runtime_cmd = require("ndsh.runtime").resolve_cmd(state.cfg)
+  if runtime_cmd and runtime_cmd[1]:find("ndsh/bootstrap", 1, true) then
+    vim.schedule(function()
+      require("ndsh.wire_plus").ensure(state.cfg, function(ok, err)
+        if not ok then
+          vim.notify("ndsh: wire-plus setup skipped: " .. tostring(err), vim.log.levels.WARN)
+        end
+      end)
+    end)
+  end
   local function map(key, fn, desc)
     if key then
       vim.keymap.set("n", key, fn, { desc = desc })
@@ -700,6 +713,28 @@ function M.stop_session()
   if state.runtime then
     state.runtime:stop()
   end
+end
+
+---Interrupt the active conversation's running turn (Esc in the panel).
+---No-op when idle. Needs the wire-plus server (session/cancel); a stock
+---runtime rejects the method with a clear notify.
+function M.cancel()
+  ensure_setup()
+  local conv = state.active
+  if not conv or conv.status ~= "running" then
+    return
+  end
+  if not state.runtime then
+    return
+  end
+  state.runtime:cancel(conv.id, function(err)
+    if err then
+      vim.notify(
+        "ndsh: cancel failed — runtime lacks session/cancel (ndsh-dsh-wire-plus not installed?)",
+        vim.log.levels.WARN
+      )
+    end
+  end)
 end
 
 function M.restart_session()

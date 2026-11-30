@@ -110,6 +110,9 @@ function M.project(event)
     if type(reason) == "table" and reason.kind == "error" then
       local message = (type(reason.error) == "table" and reason.error.message) or "unknown error"
       ops[#ops + 1] = { op = "error", text = "turn failed: " .. message }
+    elseif type(reason) == "table" and reason.kind == "aborted" then
+      -- session/cancel (or dsh's own abort): note it without error styling.
+      ops[#ops + 1] = { op = "notice", text = "turn cancelled" }
     end
     return ops
   end

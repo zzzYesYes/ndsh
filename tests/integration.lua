@@ -147,6 +147,21 @@ local back_idle = vim.wait(5000, function()
 end, 50)
 check("status returns to idle", back_idle)
 
+-- 1b. Esc / cancel interrupts a running turn (session/cancel): the wire
+-- settles it as an aborted turn, rendered as a dim notice, status idle.
+ndsh._apply_event({ type = "turn/start", data = { turn = 9 } })
+ndsh.cancel()
+local cancelled = vim.wait(5000, function()
+  return chat_text():find("turn cancelled", 1, true) ~= nil
+end, 100)
+check("cancel renders the cancelled notice", cancelled)
+check(
+  "status back to idle after cancel",
+  vim.wait(5000, function()
+    return has_status(input_win, "idle")
+  end, 50)
+)
+
 -- 2. Approval flow: server request answered, outcome echoed in the result.
 ndsh._on_send("please approve this")
 local approved = vim.wait(10000, function()

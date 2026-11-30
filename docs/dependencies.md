@@ -26,7 +26,8 @@ nothing touches system paths or requires Node preinstalled.
 
 | Tool | Purpose |
 |---|---|
-| `curl` | bootstrap downloads; provider model catalog fetches (`:NDSHConnect` / `:NDSHModel`) |
+| `curl` | bootstrap downloads; provider model catalog/balance fetches (`:NDSHConnect` / `:NDSHModel` / `/usage`) |
+| `pnpm` | installs ndsh-dsh-wire-plus into the sdk profile (`session/cancel`); self-hosted by the managed node on first use |
 | `tar` (+ gzip) | extracts the Node.js distribution |
 | `sha256sum` / `shasum` | verifies the tarball against SHASUMS256.txt (fail closed) |
 

@@ -134,6 +134,18 @@ do
   local mode = projection.project({ type = "plan/mode", data = { active = true } })
   check("plan/mode projects a mode op", #mode == 1 and mode[1].op == "mode" and mode[1].active == true)
 
+  local cancelled = projection.project({
+    type = "turn/end",
+    data = { turn = 1, reason = { kind = "aborted", reason = { kind = "user" } } },
+  })
+  check(
+    "aborted turn projects a notice, not an error",
+    cancelled[1].op == "status"
+      and cancelled[2] ~= nil
+      and cancelled[2].op == "notice"
+      and cancelled[2].text == "turn cancelled"
+  )
+
   local with_usage = projection.project({
     type = "assistant/message",
     data = {

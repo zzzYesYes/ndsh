@@ -29,7 +29,7 @@ Input pane:
   <C-s>          Send message (insert and normal mode)
   <CR>           Insert mode: plain newline. Normal mode: send.
   <C-x><C-u>     Complete slash command after a leading "/"
-  <Esc>          Normal editing as usual; the buffer is a normal buffer.
+  <Esc>          Normal mode: interrupt the running turn (session/cancel)
 
 Window management:
   <C-w>h/j/k/l   Native window navigation works everywhere

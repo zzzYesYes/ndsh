@@ -157,6 +157,11 @@ def main():
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             else:
                 send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": "unknown session"}})
+        elif method == "session/cancel":
+            sid = msg["params"]["sessionId"]
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+            event(sid, "turn/end", {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}})
+            notify("session.status", {"sessionId": sid, "status": "idle"})
         elif method == "shutdown":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             return

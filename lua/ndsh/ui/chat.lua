@@ -121,6 +121,9 @@ function M.create(keys, suffix)
   vim.keymap.set("n", "K", function()
     require("ndsh.ui.messages").goto_block(buf, -1, vim.v.count1)
   end, { buffer = buf, desc = "Previous ndsh message" })
+  vim.keymap.set("n", "<Esc>", function()
+    require("ndsh").cancel()
+  end, { buffer = buf, desc = "Interrupt ndsh turn" })
   require("ndsh.ui.input")._map_tab_nav(buf, keys or {})
   return buf
 end

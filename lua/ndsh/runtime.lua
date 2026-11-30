@@ -232,6 +232,24 @@ function M:resume(session_id, cb)
   self.protocol:request("session/resume", { sessionId = session_id }, cb)
 end
 
+---Abort a session's active turn (session/cancel, provided by the
+---ndsh-dsh-wire-plus server; a stock runtime rejects the method).
+---@param session_id string
+---@param cb fun(err: table|nil)|nil
+function M:cancel(session_id, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/cancel", { sessionId = session_id }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 function M:stop()
   -- Invalidate first: callbacks from the dying process are then ignored,
   -- and stop() itself owns the quiet "stopped" state transition. The state
