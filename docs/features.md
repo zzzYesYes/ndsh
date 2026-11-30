@@ -68,8 +68,10 @@ the runtime; sessions resume on the new route with their context. The last
 route (provider, model, effort) persists across nvim restarts.
 
 The input pane winbar shows agent status and model on the left; right-aligned
-the reasoning effort, plan/build mode, working directory, and context usage
-(`high · plan · ~/proj · 12k/128k · 10%`).
+the reasoning effort, plan-mode state, working directory, and context usage
+(`high · plan · ~/proj · 12k/128k · 10%`). The `plan` text is highlighted
+(`NDSHModePlanActive`) when plan mode is on and greyed out
+(`NDSHModePlanInactive`) when off.
 
 ## Input pane
 

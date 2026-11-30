@@ -288,7 +288,9 @@ function M:refresh_chrome()
     -- mode; unknown mode (no plan/mode event yet) reads as build, the
     -- harness default.
     right_parts[#right_parts + 1] = self.cfg.dsh.reasoning_effort or "auto"
-    right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlan#plan%*" or "%#NDSHModeBuild#build%*"
+    -- "plan" always shown: highlighted when plan mode is on, greyed out
+    -- when off (build is the default).
+    right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
     local cwd = vim.uv.cwd()
     cwd = cwd and vim.fn.fnamemodify(cwd, ":~") or ""
     if cwd ~= "" then
