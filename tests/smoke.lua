@@ -228,6 +228,98 @@ do
   end
 end
 
+-- 3b3. The sessions navigator preview has the same deferred-cursor
+-- constraint as the scanner: telescope installs the preview buffer a tick
+-- later, so a synchronous jump aimed at a long transcript while the window
+-- still shows a one-line scratch buffer raises "Invalid cursor line". An
+-- empty transcript (no rendered messages yet) must also be harmless.
+do
+  local previewer
+  local stubs = {
+    ["telescope.pickers"] = { new = function(_, opts)
+      return { opts = opts, find = function() end }
+    end },
+    ["telescope.finders"] = { new_table = function(o) return o end },
+    ["telescope.previewers"] = { new_buffer_previewer = function(o)
+      previewer = o
+      return o
+    end },
+    ["telescope.pickers.entry_display"] = { create = function() return function() end end },
+    ["telescope.config"] = { values = { generic_sorter = function() return nil end } },
+    ["telescope.actions"] = {
+      select_default = { replace = function() end },
+      close = function() end,
+    },
+    ["telescope.actions.state"] = {
+      get_selected_entry = function() end,
+      get_current_picker = function() end,
+    },
+  }
+  local loaded = {}
+  for mod, impl in pairs(stubs) do
+    loaded[mod] = package.loaded[mod]
+    package.preload[mod] = function()
+      return impl
+    end
+    package.loaded[mod] = nil
+  end
+
+  local conv = { name = "chat 1", status = "idle" }
+  local lines = { "❯ You", "hello", "● ndsh", "hi there" }
+  for i = 1, 24 do
+    lines[#lines + 1] = "pad " .. i
+  end
+  local next_lines = lines
+  require("ndsh.ui.sessions").open({ conv }, {
+    on_select = function() end,
+    get_lines = function()
+      return next_lines
+    end,
+  })
+  check("sessions preview: picker wires a previewer", previewer and previewer.define_preview ~= nil)
+
+  local stale = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(stale, 0, -1, false, { "stale preview" })
+  local pwin = vim.api.nvim_open_win(stale, false, {
+    relative = "editor",
+    row = 1,
+    col = 1,
+    width = 20,
+    height = 5,
+  })
+  local pbuf = vim.api.nvim_create_buf(false, true)
+  local entry = { value = conv }
+  local state = { bufnr = pbuf, winid = pwin }
+  local ok = pcall(previewer.define_preview, { state = state }, entry)
+  check("sessions preview: stale window buffer does not error", ok)
+  check("sessions preview: stale window buffer keeps its cursor", vim.api.nvim_win_get_cursor(pwin)[1] == 1)
+
+  vim.api.nvim_win_set_buf(pwin, pbuf)
+  local ok2 = pcall(previewer.define_preview, { state = state }, entry)
+  check("sessions preview: installed buffer does not error", ok2)
+  vim.wait(200, function()
+    return vim.api.nvim_win_is_valid(pwin) and vim.api.nvim_win_get_cursor(pwin)[1] == #lines
+  end)
+  check("sessions preview: cursor lands on the transcript tail", vim.api.nvim_win_get_cursor(pwin)[1] == #lines)
+  check("sessions preview: transcript copied into the preview buffer", vim.api.nvim_buf_line_count(pbuf) == #lines)
+
+  next_lines = {}
+  local ok3 = pcall(previewer.define_preview, { state = state }, entry)
+  vim.wait(200, function()
+    return vim.api.nvim_win_is_valid(pwin) and vim.api.nvim_win_get_cursor(pwin)[1] == 1
+  end)
+  check("sessions preview: empty transcript does not error", ok3)
+  check("sessions preview: empty transcript stays on line 1", vim.api.nvim_win_get_cursor(pwin)[1] == 1)
+
+  vim.api.nvim_win_close(pwin, true)
+  vim.api.nvim_buf_delete(pbuf, { force = true })
+  vim.api.nvim_buf_delete(stale, { force = true })
+  for mod in pairs(stubs) do
+    package.preload[mod] = nil
+    package.loaded[mod] = loaded[mod]
+  end
+end
+
 -- 3c. J/K in the message pane jump between transcript blocks; the maps are
 -- buffer-local and never leak to the input pane or file buffers.
 local chat_win3 = vim.fn.bufwinid(chat_buf)

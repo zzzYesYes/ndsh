@@ -58,11 +58,28 @@ function M.open(conversations, opts)
       previewer = previewers.new_buffer_previewer({
         title = "transcript tail",
         define_preview = function(self, entry)
+          local pbuf = self.state.bufnr
           local lines = (opts.get_lines and opts.get_lines(entry.value)) or { "(no transcript)" }
-          vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, lines)
-          pcall(vim.treesitter.start, self.state.bufnr, "markdown")
-          -- Preview the tail: the recent messages matter most.
-          vim.api.nvim_win_set_cursor(self.state.winid, { math.max(1, #lines), 0 })
+          vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, lines)
+          pcall(vim.treesitter.start, pbuf, "markdown")
+          -- Preview the tail: the recent messages matter most. Telescope
+          -- swaps a fresh preview buffer into the preview window on a later
+          -- tick, so moving the cursor here would aim at whatever buffer the
+          -- window still shows (often a one-line scratch buffer) and fail
+          -- with "Invalid cursor line". Land the jump after the swap; a
+          -- newer selection (which schedules its own jump) or a closed
+          -- picker is skipped.
+          local lnum = math.max(1, math.min(#lines, vim.api.nvim_buf_line_count(pbuf)))
+          vim.schedule(function()
+            local win = self.state and self.state.winid
+            if not (win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_buf_is_valid(pbuf)) then
+              return
+            end
+            if vim.api.nvim_win_get_buf(win) ~= pbuf then
+              return
+            end
+            pcall(vim.api.nvim_win_set_cursor, win, { lnum, 0 })
+          end)
         end,
       }),
       attach_mappings = function(prompt_bufnr, map)
