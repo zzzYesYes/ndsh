@@ -10,6 +10,15 @@ first prompt and stay provisional until it; the navigator previews
 transcript tails and deletes entries with <C-d>; the reasoning-effort
 picker and winbar indicator ship with per-route persistence.
 
+## Release + install workflow
+
+- **Tagged releases**: cut `vX.Y.Z` tags and point stable installs at
+  `version = "^X.Y"` so `:Lazy update ndsh` only moves between releases
+  instead of every push to `main`; keep the dev machine on
+  `dir = "~/workspace/ndsh"` so edits need no Lazy update. Document the
+  update → restart cycle (Lua modules are cached per process) and enable
+  lazy's notify-only `checker` so release availability is visible.
+
 ## Rendering
 
 - **Approval diffs**: the card shows tool arguments via tool/call
