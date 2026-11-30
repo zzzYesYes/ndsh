@@ -13,16 +13,17 @@ local function display(conv)
   return ("%s %s%s"):format(icon, conv.name, unread)
 end
 
----Open the navigator. Calls on_select(conv) with the chosen conversation.
----With on_delete given (telescope path only), <C-d> asks the caller to
----delete the highlighted conversation; the done() continuation refreshes
----the list in place. get_lines supplies transcript lines for the telescope
----preview pane.
+---Open the navigator. opts.on_select(conv) fires on selection. opts.on_delete
+---(telescope path only) is asked to delete the highlighted conversation via
+---<C-d>; its done() continuation refreshes the list in place. opts.get_lines
+---supplies transcript lines for the preview pane. opts.active is the active
+---conversation, used to close the picker before an active-session delete so
+---the fallback panel reopens in a clean tab.
 ---@param conversations table[] most-recently-active first
----@param on_select fun(conv: table)
----@param on_delete fun(conv: table, done: fun())|nil
----@param get_lines fun(conv: table): string[]|nil transcript for preview
-function M.open(conversations, on_select, on_delete, get_lines)
+---@param opts { on_select: fun(conv: table), on_delete: fun(conv: table, done: fun())|nil, get_lines: fun(conv: table): string[]|nil, active: table|nil }
+function M.open(conversations, opts)
+  local on_select = opts.on_select
+  local on_delete = opts.on_delete
   local ok, pickers = pcall(require, "telescope.pickers")
   if not ok then
     vim.ui.select(conversations, {
@@ -57,7 +58,7 @@ function M.open(conversations, on_select, on_delete, get_lines)
       previewer = previewers.new_buffer_previewer({
         title = "transcript tail",
         define_preview = function(self, entry)
-          local lines = (get_lines and get_lines(entry.value)) or { "(no transcript)" }
+          local lines = (opts.get_lines and opts.get_lines(entry.value)) or { "(no transcript)" }
           vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, lines)
           pcall(vim.treesitter.start, self.state.bufnr, "markdown")
           -- Preview the tail: the recent messages matter most.
@@ -78,6 +79,13 @@ function M.open(conversations, on_select, on_delete, get_lines)
             if not entry then
               return
             end
+            local deleting_active = opts.active ~= nil and entry.value == opts.active
+            if deleting_active then
+              -- The fallback reopens the panel after the delete; close the
+              -- picker first so the layout is chosen in a clean tab (open
+              -- floats force docked layout and break the takeover).
+              actions.close(prompt_bufnr)
+            end
             on_delete(entry.value, function()
               for i, c in ipairs(results) do
                 if c == entry.value then
@@ -85,9 +93,10 @@ function M.open(conversations, on_select, on_delete, get_lines)
                   break
                 end
               end
-              -- Deleting the active session falls back to another panel,
-              -- which steals focus and can close the picker; refresh only
-              -- when it is still alive.
+              if deleting_active then
+                return
+              end
+              -- Refresh only when the picker is still alive.
               local picker = action_state.get_current_picker(prompt_bufnr)
               if picker then
                 picker:refresh(make_finder(), { reset_prompt = false })

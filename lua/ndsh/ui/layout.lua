@@ -5,17 +5,23 @@
 --- hidden on toggle-off and re-shown on toggle-on; buffers persist either way.
 local M = {}
 
----"No code buffer is up" when the tab holds one unmodified window whose
----buffer is not a real file: unnamed scratch, dashboards and other nofile
----buffers all count, and the panel takes over the whole tab like a
----full-screen TUI session.
+---"No code buffer is up" when the tab holds one unmodified NORMAL window
+---whose buffer is not a real file: unnamed scratch, dashboards and other
+---nofile buffers all count, and the panel takes over the whole tab like a
+---full-screen TUI session. Floating windows (pickers, hover) never count —
+---a float over a lone scratch must not force the docked layout.
 ---@return boolean
 local function should_takeover()
-  local wins = vim.api.nvim_tabpage_list_wins(0)
-  if #wins ~= 1 then
+  local normal_wins = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(win).relative == "" then
+      normal_wins[#normal_wins + 1] = win
+    end
+  end
+  if #normal_wins ~= 1 then
     return false
   end
-  local buf = vim.api.nvim_win_get_buf(wins[1])
+  local buf = vim.api.nvim_win_get_buf(normal_wins[1])
   if vim.api.nvim_get_option_value("modified", { buf = buf }) then
     return false
   end

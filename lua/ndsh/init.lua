@@ -422,19 +422,24 @@ function M.sessions()
   table.sort(ordered, function(a, b)
     return (state.activity[a.id] or 0) > (state.activity[b.id] or 0)
   end)
-  sessions_ui.open(ordered, goto_conversation, function(conv, done)
-    M.delete_session(conv, done)
-  end, function(conv)
-    -- Preview source: the live buffer when it has content, else the
-    -- persisted transcript (detached sessions have empty buffers).
-    if conv.chat_buf and vim.api.nvim_buf_is_valid(conv.chat_buf) then
-      local lines = vim.api.nvim_buf_get_lines(conv.chat_buf, 0, -1, false)
-      if #lines > 1 or (lines[1] or "") ~= "" then
-        return lines
+  sessions_ui.open(ordered, {
+    on_select = goto_conversation,
+    on_delete = function(conv, done)
+      M.delete_session(conv, done)
+    end,
+    get_lines = function(conv)
+      -- Preview source: the live buffer when it has content, else the
+      -- persisted transcript (detached sessions have empty buffers).
+      if conv.chat_buf and vim.api.nvim_buf_is_valid(conv.chat_buf) then
+        local lines = vim.api.nvim_buf_get_lines(conv.chat_buf, 0, -1, false)
+        if #lines > 1 or (lines[1] or "") ~= "" then
+          return lines
+        end
       end
-    end
-    return persist.load_transcript(state.cfg, conv.id)
-  end)
+      return persist.load_transcript(state.cfg, conv.id)
+    end,
+    active = state.active,
+  })
 end
 
 ---Reactivate the most recently active session (:NDSHResume): a restored
