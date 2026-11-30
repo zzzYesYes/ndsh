@@ -78,13 +78,10 @@ def run_query(msg):
         "provider": "fake", "model": "fake-v1", "contextWindow": 128000,
     })
     if text.startswith("/plan"):
+        # Bare /plan only enters plan mode; /plan off leaves. Matches the
+        # real runtime: no toggle on the wire.
         stripped = text.strip()
-        if stripped == "/plan off":
-            active = False
-        elif stripped == "/plan on":
-            active = True
-        else:
-            active = not plan_state.get(session_id, False)
+        active = stripped != "/plan off"
         plan_state[session_id] = active
         event(session_id, "plan/mode", {"active": active})
     event(session_id, "assistant/message", {

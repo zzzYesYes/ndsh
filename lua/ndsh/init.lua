@@ -721,11 +721,14 @@ function M.stop_session()
   end
 end
 
----Toggle plan mode on the active conversation by sending /plan on the
----wire; the runtime's plan/mode event flips the winbar indicator.
+---Toggle plan mode on the active conversation. Bare /plan only ENTERS plan
+---mode on the wire ("/plan off to leave"), so the toggle is state-aware:
+---/plan off when active, /plan otherwise. The runtime's plan/mode event
+---flips the winbar indicator.
 function M.toggle_plan_mode()
   ensure_setup()
-  M._on_send(active_conversation(), "/plan")
+  local conv = active_conversation()
+  M._on_send(conv, conv.plan_active and "/plan off" or "/plan")
 end
 
 ---Interrupt the active conversation's running turn (Esc in the panel).
