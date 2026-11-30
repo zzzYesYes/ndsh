@@ -85,7 +85,13 @@ function M.open(conversations, on_select, on_delete, get_lines)
                   break
                 end
               end
-              action_state.get_current_picker(prompt_bufnr):refresh(make_finder(), { reset_prompt = false })
+              -- Deleting the active session falls back to another panel,
+              -- which steals focus and can close the picker; refresh only
+              -- when it is still alive.
+              local picker = action_state.get_current_picker(prompt_bufnr)
+              if picker then
+                picker:refresh(make_finder(), { reset_prompt = false })
+              end
             end)
           end)
         end
