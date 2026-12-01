@@ -495,6 +495,7 @@ function M.rename(name)
   local conv = active_conversation()
   if name and name ~= "" then
     conv:rename(name)
+    require("ndsh.log").info("session renamed", conv.id, name)
     touch(conv)
     persist_save()
     return
@@ -502,6 +503,7 @@ function M.rename(name)
   vim.ui.input({ prompt = "Session name: ", default = conv.name }, function(text)
     if text and text ~= "" then
       conv:rename(text)
+      require("ndsh.log").info("session renamed", conv.id, text)
       touch(conv)
       persist_save()
     end
@@ -591,6 +593,7 @@ local function auto_title(conv, text)
   if vim.fn.strchars(title) > 40 then
     title = vim.fn.strcharpart(title, 0, 39) .. "…"
   end
+  require("ndsh.log").info("session auto-titled", conv.id, title)
   conv:rename(title)
 end
 
@@ -1201,23 +1204,55 @@ function M.select_reasoning_effort()
     :find()
 end
 
+---Print and yank the current process's log file path (:NDSHLogPath).
+function M.log_path()
+  local file = require("ndsh.log").current_file()
+  if not file then
+    vim.notify("ndsh: logging is off (log.level = 'off')", vim.log.levels.WARN)
+    return
+  end
+  vim.fn.setreg('"', file)
+  vim.notify("ndsh: log file yanked: " .. file, vim.log.levels.INFO)
+end
+
 ---Show the client log (this process) with the runtime's captured stderr
----appended, in a scratch split. The file path is the bug-report artifact.
-function M.show_logs()
+---appended, in a scratch split. With a session name or id, only lines
+---mentioning it are shown. The file path is the bug-report artifact.
+---@param session_filter string|nil session name or id
+function M.show_logs(session_filter)
   local log = require("ndsh.log")
   local lines = {}
   local file = log.current_file()
   if file and vim.fn.filereadable(file) == 1 then
     vim.list_extend(lines, vim.fn.readfile(file))
-    lines[#lines + 1] = ""
   end
-  local rlines = state.runtime and state.runtime:logs() or {}
-  if #rlines > 0 then
-    lines[#lines + 1] = "── runtime stderr (live ring buffer) ──"
-    vim.list_extend(lines, rlines)
+  if session_filter and session_filter ~= "" then
+    -- Match the filter as typed, plus the session's id when it names a
+    -- known conversation (log lines carry the id everywhere).
+    local id
+    for _, conv in ipairs(state.conversations) do
+      if conv.name == session_filter then
+        id = conv.id
+        break
+      end
+    end
+    local filtered = {}
+    for _, line in ipairs(lines) do
+      if line:find(session_filter, 1, true) or (id and line:find(id, 1, true)) then
+        filtered[#filtered + 1] = line
+      end
+    end
+    lines = filtered
+  else
+    local rlines = state.runtime and state.runtime:logs() or {}
+    if #rlines > 0 then
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = "── runtime stderr (live ring buffer) ──"
+      vim.list_extend(lines, rlines)
+    end
   end
   if #lines == 0 then
-    lines = { "(no logs yet)" }
+    lines = { session_filter and ("(no log lines for " .. session_filter .. ")") or "(no logs yet)" }
   end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)

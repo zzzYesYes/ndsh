@@ -97,7 +97,8 @@ opts = {
 | `:NDSHUsage` | Show the provider account balance (or `/usage`) |
 | `:NDSHStop` / `:NDSHRestart` | Stop / restart the runtime |
 | `:NDSHInstallRuntime` | Install/repair the managed runtime |
-| `:NDSHLog` | Show the captured runtime stderr log |
+| `:NDSHLog [session]` | Show the log (optionally filtered to one session) |
+| `:NDSHLogPath` | Print and yank the current process's log file path |
 | `:NDSHDemo` | Play a scripted session through the real rendering path |
 
 Full key reference lives in the vim help: `:helptags doc` then `:help ndsh`.

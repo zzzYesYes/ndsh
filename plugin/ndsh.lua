@@ -31,9 +31,13 @@ vim.api.nvim_create_user_command("NDSHInstallRuntime", function()
   require("ndsh").install_runtime()
 end, { desc = "Install the managed dsh runtime (Node.js + @deepseek-ai/dsh)" })
 
-vim.api.nvim_create_user_command("NDSHLog", function()
-  require("ndsh").show_logs()
-end, { desc = "Show the ndsh runtime log" })
+vim.api.nvim_create_user_command("NDSHLog", function(args)
+  require("ndsh").show_logs(args.args ~= "" and args.args or nil)
+end, { desc = "Show the ndsh log (optionally one session)", nargs = "?" })
+
+vim.api.nvim_create_user_command("NDSHLogPath", function()
+  require("ndsh").log_path()
+end, { desc = "Print and yank the current ndsh log file path" })
 
 vim.api.nvim_create_user_command("NDSHConnect", function()
   require("ndsh").connect()

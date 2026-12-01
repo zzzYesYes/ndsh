@@ -81,7 +81,9 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHRestart       Restart the runtime
   :NDSHInstallRuntime  Install the managed runtime: a pinned Node.js +
                      @deepseek-ai/dsh under stdpath("data")/ndsh/bootstrap
-  :NDSHLog           Show the captured runtime stderr log
+  :NDSHLog           Show the client log (+ runtime stderr); with a session
+                     name or id, only that session's lines
+  :NDSHLogPath       Print and yank the current process's log file path
   :NDSHDemo          Play a scripted demo session
 
 ==============================================================================

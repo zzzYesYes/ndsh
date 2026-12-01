@@ -536,6 +536,24 @@ check("wipe dashboard buffer survives toggle cycles", vim.api.nvim_buf_is_valid(
 check("wipe dashboard restored after toggle cycles", vim.api.nvim_get_current_buf() == wipe_dash)
 ndsh.setup({ restore = "scratch", store_path = store_path, dsh = { auto_connect = false } })
 
+-- 10d. :NDSHLog shows this process's client log; a session filter narrows
+-- it. (The smoke run itself produced the log content.)
+vim.cmd("enew")
+ndsh.show_logs()
+local log_buf = vim.api.nvim_get_current_buf()
+check(
+  "NDSHLog shows the client log",
+  table.concat(vim.api.nvim_buf_get_lines(log_buf, 0, -1, false), "\n"):find("session created", 1, true) ~= nil
+)
+vim.cmd("close")
+ndsh.show_logs("hello ndsh")
+log_buf = vim.api.nvim_get_current_buf()
+check(
+  "NDSHLog filters to one session",
+  table.concat(vim.api.nvim_buf_get_lines(log_buf, 0, -1, false), "\n"):find("auto%-titled") ~= nil
+)
+vim.cmd("close")
+
 -- 11. restore = "quit" (the default) exits Neovim when the closing panel
 -- is the only pane left. Runs last: a successful close ends the process.
 vim.cmd("enew")
