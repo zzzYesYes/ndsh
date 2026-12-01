@@ -88,10 +88,12 @@ to real tabpages inside the panel.
 
 ## Plan mode
 
-`/plan` (or `/plan on|off`) toggles plan mode; the winbar's `plan` text
-lights up when on and greys out when off. Wire commands (`/plan`, `/goal`, `/compact`) render as
+`/plan` toggles plan mode (state-aware: it becomes `/plan off` on the wire
+when already active — no manual "off" typing); `/plan on|off` still forces
+a state. The winbar's `plan` text lights up when on and greys out when off.
+Wire commands (`/plan`, `/goal`, `/compact`) render as
 dim notices, never as user messages. `keys.plan_toggle` (e.g. `<S-Tab>`)
-binds an input-pane toggle in insert and normal mode.
+optionally binds an input-pane toggle in insert and normal mode.
 
 ## Interrupt a turn
 

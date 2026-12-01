@@ -314,6 +314,19 @@ local plan_off2 = vim.wait(10000, function()
 end, 100)
 check("toggle_plan_mode greys plan back out", plan_off2)
 
+-- 6c''. Typed bare /plan toggles as well (translated to /plan off when
+-- active) — no manual "off" typing.
+ndsh._on_send("/plan")
+local typed_on = vim.wait(10000, function()
+  return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlanActive", 1, true) ~= nil
+end, 100)
+check("typed /plan turns plan mode on", typed_on)
+ndsh._on_send("/plan")
+local typed_off = vim.wait(10000, function()
+  return winbar_text(vim.fn.bufwinid(input1_buf)):find("NDSHModePlanInactive", 1, true) ~= nil
+end, 100)
+check("typed /plan again toggles off", typed_off)
+
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.
 ndsh._on_send("/new named-test")

@@ -602,6 +602,11 @@ function M._on_send(conv, text)
     return
   end
   if commands.is_wire_command(text) then
+    -- Bare /plan only ENTERS plan mode on the wire ("/plan off to leave");
+    -- make it a toggle: state-aware translation before it goes out.
+    if text:match("^/plan%s*$") then
+      text = conv.plan_active and "/plan off" or "/plan"
+    end
     -- Mode-setting commands (/plan, /goal, /compact) are not conversation
     -- content: dim notice, no user block, no auto-title.
     conv:apply_op({ op = "notice", text = commands.wire_notice(text) })
