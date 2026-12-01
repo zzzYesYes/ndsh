@@ -203,7 +203,9 @@ function M.tool_end(buf, id, ok, output)
   end
   lines[#lines + 1] = ""
   append_lines(buf, lines)
-  fold_range(buf, first, first + #lines - 2)
+  -- The trailing separator line folds with the output, so even a one-line
+  -- result collapses to just its tool header (same rule as reasoning).
+  fold_range(buf, first, first + #lines - 1)
 end
 
 ---Render a reasoning block: dimmed "thinking" header with the content

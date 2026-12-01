@@ -376,6 +376,28 @@ end, 100)
 check("/cwd ~ expands home", home_ok)
 vim.cmd("cd " .. repo_root)
 
+-- 6f. One-line tool outputs fold to just their header (the trailing
+-- separator line folds with the output).
+ndsh._on_send("oneline check")
+local oneline = vim.wait(10000, function()
+  return chat_text():find("FAKE%-OUTRO: oneline check") ~= nil
+end, 100)
+check("oneline turn rendered", oneline)
+local one_lnum
+for lnum, line in ipairs(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false)) do
+  if line:find("one line", 1, true) then
+    one_lnum = lnum
+    break
+  end
+end
+check(
+  "one-line tool output folds to its header",
+  one_lnum ~= nil
+    and vim.api.nvim_win_call(vim.fn.bufwinid(chat_buf), function()
+      return vim.fn.foldclosed(one_lnum) ~= -1
+    end)
+)
+
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.
 ndsh._on_send("/new named-test")

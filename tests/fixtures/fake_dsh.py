@@ -153,6 +153,19 @@ def run_query(msg):
                 "isError": False,
             },
         })
+    if "oneline" in text:
+        event(session_id, "tool/call", {
+            "turn": 1, "step": 2, "callId": "c-2", "name": "bash",
+            "arguments": '{"command":"pwd"}',
+        })
+        event(session_id, "tool/result", {
+            "turn": 1, "step": 2,
+            "message": {
+                "toolCallId": "c-2",
+                "content": text_block("one line"),
+                "isError": False,
+            },
+        })
 
     event(session_id, "assistant/message", {
         "turn": 1, "step": 2,
