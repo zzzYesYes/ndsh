@@ -84,9 +84,14 @@ function M.project(event, replay)
     if reasoning then
       ops[#ops + 1] = { op = "reasoning", text = reasoning }
     end
-    ops[#ops + 1] = { op = "begin_message", role = "assistant" }
-    ops[#ops + 1] = { op = "append", text = text_of(message.content) }
-    ops[#ops + 1] = { op = "end_message" }
+    -- Tool-only steps carry no text; rendering their header would show a
+    -- bare "● ndsh" plus blank lines before the tool line. Skip them.
+    local text = text_of(message.content)
+    if text:match("%S") then
+      ops[#ops + 1] = { op = "begin_message", role = "assistant" }
+      ops[#ops + 1] = { op = "append", text = text }
+      ops[#ops + 1] = { op = "end_message" }
+    end
     if d.usage then
       -- inputTokens is the request's prompt size: billed input each call;
       -- outputTokens is the completion size, additive across the session.

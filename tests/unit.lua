@@ -187,6 +187,21 @@ do
     with_usage[#with_usage].op == "usage" and with_usage[#with_usage].input == 1000 and with_usage[#with_usage].output == 10
   )
 
+  -- Tool-only steps carry no text; they must not render a bare header.
+  local tool_only = projection.project({
+    type = "assistant/message",
+    data = { turn = 1, step = 1, message = { content = {} } },
+  })
+  check("tool-only message renders no header", #tool_only == 0)
+  local reasoning_only = projection.project({
+    type = "assistant/message",
+    data = { turn = 1, step = 1, message = { content = { { type = "reasoning", text = "hmm" } } } },
+  })
+  check(
+    "reasoning-only message renders thinking without header",
+    #reasoning_only == 1 and reasoning_only[1].op == "reasoning"
+  )
+
   local route = projection.project({
     type = "request/context",
     data = { provider = "p", model = "m", contextWindow = 128000 },
