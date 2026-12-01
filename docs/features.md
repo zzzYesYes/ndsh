@@ -41,8 +41,10 @@ Sessions persist across nvim restarts: the registry (`sessions.json`) plus a
 rendered transcript per session (`transcripts/<id>.md`) beside the store.
 Restored sessions return detached; activating one reloads its transcript and
 resumes the wire session with full context — dsh resolves stored sessions
-across project directories, so resume works from any cwd (the recorded cwd
-is informational; tool execution follows the runtime's cwd). With wire-plus
+across project directories, so resume works from any cwd. The winbar shows
+the SESSION's recorded cwd (never nvim's process cwd, so they can never
+disagree); `/cwd [dir]` moves a session — default nvim's cwd — persisted on
+the wire (`session/working-directory/set`) and re-asserted on resume. With wire-plus
 installed (automatic on the managed runtime), the transcript is rebuilt from
 the wire session's durable event log (`session/history`) — real events
 replayed through the real projection, restoring folds, tool states, plan

@@ -327,6 +327,49 @@ local typed_off = vim.wait(10000, function()
 end, 100)
 check("typed /plan again toggles off", typed_off)
 
+-- 6e. The winbar shows the SESSION's working directory, not nvim's cwd;
+-- /cwd moves a session (wire set + registry + winbar).
+local function visible_input_win()
+  local visible_chat = find_chat_buf()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_buf(win) ~= visible_chat then
+      return win
+    end
+  end
+end
+local repo_root = vim.uv.cwd()
+vim.cmd("cd /tmp")
+ndsh._on_send("/new tmp-session")
+local tmp_buf = find_chat_buf()
+check(
+  "new session records the cwd it was made in",
+  tmp_buf ~= nil and winbar_text(visible_input_win()):find("/tmp", 1, true) ~= nil
+)
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item.name == "integration hello" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.sessions()
+check(
+  "winbar shows the session's own cwd after swap",
+  winbar_text(visible_input_win()):find(vim.fn.fnamemodify(repo_root, ":~"), 1, true) ~= nil
+)
+ndsh._on_send("/cwd /tmp")
+local cwd_moved = vim.wait(5000, function()
+  return chat_text():find("working directory: /tmp", 1, true) ~= nil
+end, 100)
+check("/cwd moves the session", cwd_moved)
+check(
+  "winbar follows /cwd",
+  winbar_text(visible_input_win()):find("/tmp", 1, true) ~= nil
+)
+vim.cmd("cd " .. repo_root)
+
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.
 ndsh._on_send("/new named-test")

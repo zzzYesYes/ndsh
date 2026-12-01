@@ -191,6 +191,8 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             event(sid, "turn/end", {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}})
             notify("session.status", {"sessionId": sid, "status": "idle"})
+        elif method == "session/working-directory/set":
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
         elif method == "session/history":
             sid = msg["params"]["sessionId"]
             events = history_of(sid)

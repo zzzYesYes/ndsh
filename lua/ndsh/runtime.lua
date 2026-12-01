@@ -284,6 +284,26 @@ function M:history(session_id, cb)
   end)
 end
 
+---Set a session's working directory on the wire
+---(session/working-directory/set; the harness logs the change into the
+---session, so it persists).
+---@param session_id string
+---@param path string
+---@param cb fun(cwd: string|nil, err: table|nil)|nil
+function M:set_cwd(session_id, path, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb(nil, { message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/working-directory/set", { sessionId = session_id, path = path }, function(result, err)
+    if cb then
+      cb(result and result.cwd or nil, err)
+    end
+  end)
+end
+
 function M:stop()
   -- Invalidate first: callbacks from the dying process are then ignored,
   -- and stop() itself owns the quiet "stopped" state transition. The state

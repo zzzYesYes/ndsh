@@ -387,6 +387,10 @@ local function resume_conversation(conv, after)
       conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
       persist_save()
       conv:refresh_chrome()
+      -- Re-assert the recorded working directory (e.g. after /cwd).
+      if conv.cwd then
+        state.runtime:set_cwd(conv.id, conv.cwd, nil)
+      end
       settle()
     end)
   end)
@@ -756,6 +760,38 @@ function M.toggle_plan_mode()
   ensure_setup()
   local conv = active_conversation()
   M._on_send(conv, conv.plan_active and "/plan off" or "/plan")
+end
+
+---Set a session's working directory (/cwd): the registry always, the wire
+---when the session is live (the change persists in the session log).
+---Default path: nvim's process cwd.
+---@param conv table
+---@param path string|nil
+function M.set_cwd(conv, path)
+  ensure_setup()
+  path = path or vim.uv.cwd()
+  if vim.fn.isdirectory(path) ~= 1 then
+    conv:apply_op({ op = "notice", text = "no such directory: " .. path })
+    return
+  end
+  conv.cwd = path
+  persist_save()
+  conv:refresh_chrome()
+  require("ndsh.log").info("session cwd set", conv.id, path)
+  if state.runtime and state.runtime.state == "ready" and conv.resume_state == "live" then
+    state.runtime:set_cwd(conv.id, path, function(_, err)
+      if err then
+        conv:apply_op({
+          op = "notice",
+          text = ("working directory: %s (wire refused: %s)"):format(vim.fn.fnamemodify(path, ":~"), tostring(err.message or err)),
+        })
+        return
+      end
+      conv:apply_op({ op = "notice", text = "working directory: " .. vim.fn.fnamemodify(path, ":~") })
+    end)
+    return
+  end
+  conv:apply_op({ op = "notice", text = "working directory: " .. vim.fn.fnamemodify(path, ":~") .. " (applies on resume)" })
 end
 
 ---Interrupt the active conversation's running turn (Esc in the panel).

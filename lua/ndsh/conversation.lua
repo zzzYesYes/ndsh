@@ -291,7 +291,9 @@ function M:refresh_chrome()
     -- "plan" always shown: highlighted when plan mode is on, greyed out
     -- when off (build is the default).
     right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
-    local cwd = vim.uv.cwd()
+    -- The SESSION's working directory, not nvim's process cwd: a resumed
+    -- session keeps working where it was created, so the winbar must agree.
+    local cwd = self.cwd or vim.uv.cwd()
     cwd = cwd and vim.fn.fnamemodify(cwd, ":~") or ""
     if cwd ~= "" then
       right_parts[#right_parts + 1] = cwd

@@ -31,6 +31,12 @@ local registry = {
       require("ndsh").usage()
     end,
   },
+  cwd = {
+    desc = "Set the session's working directory (default: nvim's cwd)",
+    run = function(conv, args)
+      require("ndsh").set_cwd(conv, args ~= "" and args or nil)
+    end,
+  },
 }
 
 ---Registered LOCAL command names, for the highlight pattern.

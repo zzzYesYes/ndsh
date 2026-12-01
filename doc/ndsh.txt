@@ -45,7 +45,8 @@ Local commands — handled by the plugin, never sent to the wire:
 
   /new [name]        Create a session and swap the panel to it
   /rename {name}     Rename the current session (shown on its winbar)
-  /usage             Show the provider account balance (transcript notice)
+  /usage             Show session tokens and the provider account balance
+  /cwd [dir]         Set the session's working directory (default: nvim's)
 
 Runtime commands — routed natively by the dsh SDK profile (verified
 against a live runtime; unknown slash text is sent to the wire unchanged):
