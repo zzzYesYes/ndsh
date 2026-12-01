@@ -773,6 +773,7 @@ end
 function M.set_cwd(conv, path)
   ensure_setup()
   path = path or vim.uv.cwd()
+  path = vim.fn.expand(path) -- ~ and $VARS
   if vim.fn.isdirectory(path) ~= 1 then
     conv:apply_op({ op = "notice", text = "no such directory: " .. path })
     return

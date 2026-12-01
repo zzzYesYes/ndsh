@@ -368,6 +368,12 @@ check(
   "winbar follows /cwd",
   winbar_text(visible_input_win()):find("/tmp", 1, true) ~= nil
 )
+-- ~ expands before validation.
+ndsh._on_send("/cwd ~")
+local home_ok = vim.wait(5000, function()
+  return chat_text():find("working directory: ~", 1, true) ~= nil
+end, 100)
+check("/cwd ~ expands home", home_ok)
 vim.cmd("cd " .. repo_root)
 
 -- 6d. /new creates a named session locally without touching the wire, and
