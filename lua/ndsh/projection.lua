@@ -57,15 +57,25 @@ end
 ---Project one session event into ordered writer operations.
 ---Unknown event types project to nothing.
 ---@param event table SessionEvent envelope
+---@param replay boolean|nil true when rebuilding from wire history
 ---@return table[]
-function M.project(event)
+function M.project(event, replay)
   local t = event.type
   local d = event.data or {}
   if t == "user/message" then
-    -- User prompts are echoed locally at send time: the wire only commits
-    -- user/message when a step admits the input, so rendering it here would
-    -- both duplicate the echo and leave failed turns silent. Synthetic
-    -- user-role context (agent.inject, skill content, ...) never renders.
+    -- Live, user prompts are echoed locally at send time: the wire only
+    -- commits user/message when a step admits the input, so rendering it
+    -- here would both duplicate the echo and leave failed turns silent.
+    -- On REPLAY (history rebuild) the echo never happened — render real
+    -- user input (source kind "user"); synthetic user-role context
+    -- (agent.inject, skill content) stays hidden.
+    if replay and type(d.source) == "table" and d.source.kind == "user" then
+      return {
+        { op = "begin_message", role = "user" },
+        { op = "append", text = text_of(d.content) },
+        { op = "end_message" },
+      }
+    end
     return {}
   elseif t == "assistant/message" then
     local message = d.message or {}

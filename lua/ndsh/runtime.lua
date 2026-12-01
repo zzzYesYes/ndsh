@@ -108,6 +108,19 @@ function M:start()
     self.cb.on_notify("ndsh: " .. err, vim.log.levels.ERROR)
     return
   end
+  -- Wire extensions (session/cancel, session/history): install + mount
+  -- ndsh-dsh-wire-plus in the background when the managed bootstrap runtime
+  -- is in use; a no-op once installed, an upgrade when the pin moves.
+  if cmd[1]:find("ndsh/bootstrap", 1, true) then
+    local cfg = self.cfg
+    vim.schedule(function()
+      require("ndsh.wire_plus").ensure(cfg, function(ok, werr)
+        if not ok then
+          self.cb.on_notify("ndsh: wire-plus setup skipped: " .. tostring(werr), vim.log.levels.WARN)
+        end
+      end)
+    end)
+  end
   -- Generation guard: callbacks from a previous (killed) process must not
   -- touch the new protocol or state. stop() invalidates the generation.
   self.gen = (self.gen or 0) + 1
@@ -247,6 +260,22 @@ function M:cancel(session_id, cb)
     if cb then
       cb(err)
     end
+  end)
+end
+
+---Fetch a session's wire event log (session/history, wire-plus extension).
+---cb receives (events|nil, err).
+---@param session_id string
+---@param cb fun(events: table[]|nil, err: table|nil)
+function M:history(session_id, cb)
+  if self.state ~= "ready" then
+    return cb(nil, { message = "runtime not ready" })
+  end
+  self.protocol:request("session/history", { sessionId = session_id, offset = 0, limit = 1000 }, function(result, err)
+    if err then
+      return cb(nil, err)
+    end
+    cb(result and result.events or nil)
   end)
 end
 

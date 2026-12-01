@@ -234,19 +234,6 @@ function M.setup(opts)
   end
   -- Repair the managed pi-ai route block if it drifted from the store.
   require("ndsh.routes").sync(state.cfg)
-  -- Wire extensions (session/cancel): install + mount ndsh-dsh-wire-plus in
-  -- the background when the managed bootstrap runtime is in use; a no-op
-  -- once installed.
-  local runtime_cmd = require("ndsh.runtime").resolve_cmd(state.cfg)
-  if runtime_cmd and runtime_cmd[1]:find("ndsh/bootstrap", 1, true) then
-    vim.schedule(function()
-      require("ndsh.wire_plus").ensure(state.cfg, function(ok, err)
-        if not ok then
-          vim.notify("ndsh: wire-plus setup skipped: " .. tostring(err), vim.log.levels.WARN)
-        end
-      end)
-    end)
-  end
   local function map(key, fn, desc)
     if key then
       vim.keymap.set("n", key, fn, { desc = desc })
@@ -372,14 +359,27 @@ local function resume_conversation(conv, after)
     if err then
       start_fresh(conv, "previous session could not be resumed; starting fresh")
       vim.notify(("ndsh: could not resume %q; starting fresh"):format(conv.name), vim.log.levels.WARN)
-    else
-      conv.resume_state = "live"
-      conv.wire_touched = true
+      settle()
+      return
+    end
+    conv.resume_state = "live"
+    conv.wire_touched = true
+    -- Rebuild the transcript from the wire log when the runtime serves
+    -- history (wire-plus): real events replay through the real projection,
+    -- restoring folds, tool states and the context meter. The persisted
+    -- file copy stays as the fallback for stock runtimes.
+    state.runtime:history(conv.id, function(events)
+      if events and #events > 0 then
+        require("ndsh.ui.chat").reset(conv.chat_buf)
+        for _, e in ipairs(events) do
+          conv:apply_event(e, true)
+        end
+      end
       conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
       persist_save()
       conv:refresh_chrome()
-    end
-    settle()
+      settle()
+    end)
   end)
 end
 

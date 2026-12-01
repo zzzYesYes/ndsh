@@ -5,7 +5,7 @@
 local M = {}
 
 --- wire-plus package version to install (git tag).
-local VERSION = "0.1.0"
+local VERSION = "0.2.0"
 local SPEC = ("github:zzzYesYes/dsh-wire-plus#v%s"):format(VERSION)
 
 local MARK_BEGIN = "# ndsh:wire-plus begin"
@@ -105,12 +105,28 @@ local function ensure_pnpm(cfg, cb)
   end)
 end
 
+---The wire-plus spec recorded in the profile's package.json, or nil.
+---@return string|nil
+local function installed_spec()
+  local path = profile_dir() .. "/package.json"
+  if vim.fn.filereadable(path) ~= 1 then
+    return nil
+  end
+  local ok, decoded = pcall(vim.json.decode, table.concat(vim.fn.readfile(path), "\n"))
+  if not ok or type(decoded) ~= "table" or type(decoded.dependencies) ~= "table" then
+    return nil
+  end
+  return decoded.dependencies["ndsh-dsh-wire-plus"]
+end
+
 ---Ensure the wire-plus plugin is installed and mounted. Async, idempotent,
----quiet when already done. cb(ok, err).
+---quiet when already done; upgrades when the pinned version moved.
+---cb(ok, err).
 ---@param cfg table
 ---@param cb fun(ok: boolean, err: string|nil)
 function M.ensure(cfg, cb)
   local installed = vim.fn.isdirectory(profile_dir() .. "/node_modules/ndsh-dsh-wire-plus") == 1
+    and installed_spec() == SPEC
   local mounted_lines = vim.fn.filereadable(patch_path()) == 1 and vim.fn.readfile(patch_path()) or {}
   local function finish()
     ensure_mount()

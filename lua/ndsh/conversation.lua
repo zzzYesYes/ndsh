@@ -385,8 +385,9 @@ end
 
 ---Feed one session event through projection and apply the resulting ops.
 ---@param event table
-function M:apply_event(event)
-  for _, op in ipairs(projection.project(event)) do
+---@param replay boolean|nil true when rebuilding from wire history
+function M:apply_event(event, replay)
+  for _, op in ipairs(projection.project(event, replay)) do
     self:apply_op(op)
   end
   if self:is_open() then

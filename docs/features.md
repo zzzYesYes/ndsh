@@ -40,7 +40,12 @@ auto-title from the first prompt (a `/rename`d name is kept).
 Sessions persist across nvim restarts: the registry (`sessions.json`) plus a
 rendered transcript per session (`transcripts/<id>.md`) beside the store.
 Restored sessions return detached; activating one reloads its transcript and
-resumes the wire session with full context. Wire sessions are stored per
+resumes the wire session with full context. With wire-plus installed
+(automatic on the managed runtime), the transcript is rebuilt from the wire
+session's durable event log (`session/history`) — real events replayed
+through the real projection, restoring folds, tool states, plan mode, and
+the context meter; the file copy stays as the instant path (navigator
+preview) and the stock-runtime fallback. Wire sessions are stored per
 working directory by dsh, so a session restored under another cwd starts
 fresh (transcript kept).
 

@@ -237,6 +237,21 @@ function M.notice(buf, text)
   highlight_line(buf, lnum, "NDSHAssistantHeader")
 end
 
+---Wipe the transcript for a rebuild from wire history (resume path).
+---Writer state resets with it; folds from the old content die with their
+---lines, and replay recreates them.
+---@param buf integer
+function M.reset(buf)
+  local s = state(buf)
+  with_modifiable(buf, function()
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
+  end)
+  s.empty = true
+  s.msg_open = false
+  s.tools = {}
+  vim.api.nvim_buf_clear_namespace(buf, M._ns, 0, -1)
+end
+
 ---Restore a persisted transcript into an empty chat buffer (the registry
 ---restore path). Raw lines plus header/tool highlighting; writer state is
 ---marked non-empty so live events append after the restored content.

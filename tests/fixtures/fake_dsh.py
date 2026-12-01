@@ -53,10 +53,31 @@ def notify(method, params):
 def event(session_id, ev_type, data):
     global seq
     seq += 1
+    ev = {"type": ev_type, "seq": seq, "time": 0, "data": data}
+    if STORE:
+        # File-backed event log, like real dsh's per-session store: serves
+        # session/history across process restarts.
+        with open(STORE + ".events", "a") as f:
+            f.write(json.dumps({"sessionId": session_id, "event": ev}) + "\n")
     notify("session.event", {
         "sessionId": session_id,
-        "event": {"type": ev_type, "seq": seq, "time": 0, "data": data},
+        "event": ev,
     })
+
+
+def history_of(session_id):
+    if not STORE:
+        return []
+    events = []
+    try:
+        with open(STORE + ".events") as f:
+            for line in f:
+                rec = json.loads(line)
+                if rec["sessionId"] == session_id:
+                    events.append(rec["event"])
+    except OSError:
+        pass
+    return events
 
 
 def text_block(text):
@@ -170,6 +191,10 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             event(sid, "turn/end", {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}})
             notify("session.status", {"sessionId": sid, "status": "idle"})
+        elif method == "session/history":
+            sid = msg["params"]["sessionId"]
+            events = history_of(sid)
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {"events": events, "total": len(events)}})
         elif method == "shutdown":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             return

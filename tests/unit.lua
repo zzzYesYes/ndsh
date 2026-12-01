@@ -157,6 +157,22 @@ do
       and cancelled[2].text == "turn cancelled"
   )
 
+  -- Replay mode (history rebuild): real user input renders; synthetic
+  -- user-role content stays hidden.
+  local replay = projection.project({
+    type = "user/message",
+    data = { content = { { type = "text", text = "typed by the user" } }, source = { kind = "user" } },
+  }, true)
+  check(
+    "replay renders real user input",
+    #replay == 3 and replay[1].role == "user" and replay[2].text == "typed by the user"
+  )
+  local synthetic = projection.project({
+    type = "user/message",
+    data = { content = { { type = "text", text = "injected" } }, source = { kind = "agent" } },
+  }, true)
+  check("replay hides synthetic user content", #synthetic == 0)
+
   local with_usage = projection.project({
     type = "assistant/message",
     data = {

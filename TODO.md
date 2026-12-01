@@ -48,8 +48,11 @@ Per docs/upstream-sdk-plan.md, in priority order:
 8. ~~Turn cancellation on the SDK wire~~ — shipped via
    [ndsh-dsh-wire-plus](https://github.com/zzzYesYes/dsh-wire-plus): a
    cordis plugin subclassing the stock SDK server, mounted in place of it
-   via the profile patch layer. Esc cancels the running turn. Next wire-plus
-   candidates: `session/history`, `session/set_model`.
+   via the profile patch layer. Esc cancels the running turn. Ships
+   session/cancel and session/history (transcript rebuild on resume: real
+   events replayed through the projection, restoring folds, tool states,
+   plan mode and the context meter). Next wire-plus candidate:
+   session/set_model.
 9. ~~Runtime adapters beyond deepseek-official~~ — solved differently:
    the pi-ai adapter ships ~25 provider routes dormant; ndsh manages them
    programmatically (lua/ndsh/routes.lua writes the sdk profile patch).
