@@ -8,6 +8,7 @@ local M = {}
 local HEADERS = {
   ["❯ You"] = { kind = "user", icon = "❯", hl = "NDSHUserHeader" },
   ["● ndsh"] = { kind = "assistant", icon = "●", hl = "NDSHAssistantHeader" },
+  ["∴ thinking"] = { kind = "thinking", icon = "∴", hl = "NDSHThinking" },
 }
 
 local TOOL_HL = { ["✓"] = "NDSHToolOk", ["✗"] = "NDSHToolErr", ["⠋"] = "NDSHToolRunning" }
@@ -15,13 +16,13 @@ local TOOL_HL = { ["✓"] = "NDSHToolOk", ["✗"] = "NDSHToolErr", ["⠋"] = "ND
 ---Fuzzy search stays useful on long answers without unbounded ordinals.
 local ORDINAL_CAP = 4000
 
----Lines that close the current entry without starting one: reasoning,
----notices, error blocks. Tool headers match before this is consulted, so
----the ✗ prefix of an error block is not read as a failed tool.
+---Lines that close the current entry without starting one: notices and
+---error blocks. Tool headers match before this is consulted, so the ✗
+---prefix of an error block is not read as a failed tool.
 ---@param line string
 ---@return boolean
 local function is_boundary(line)
-  return line == "∴ thinking" or line:match("^─ .+ ─$") ~= nil or line:match("^✗ ") ~= nil
+  return line:match("^─ .+ ─$") ~= nil or line:match("^✗ ") ~= nil
 end
 
 ---Scan a transcript buffer into picker entries, newest first. The buffer is
@@ -150,9 +151,18 @@ function M.goto_block(buf, dir, count)
     return
   end
   local target = entry.lnum
-  if dir == 1 and entry.kind == "tool" then
+  if dir == 1 and (entry.kind == "tool" or entry.kind == "thinking") then
     local next_line = vim.api.nvim_buf_get_lines(buf, target, target + 1, false)[1]
-    if next_line and next_line:sub(1, 6) == "  │ " then
+    -- Folded content lives under the header: "  │ " lines for tools, free
+    -- text for thinking. Land on it so zv opens the fold; stay on the
+    -- header when there is no content (empty tool output).
+    local is_content = entry.kind == "tool" and next_line and next_line:sub(1, 6) == "  │ "
+      or entry.kind == "thinking"
+        and next_line
+        and next_line:match("%S") ~= nil
+        and not HEADERS[next_line]
+        and not is_boundary(next_line)
+    if is_content then
       target = target + 1
     end
   end

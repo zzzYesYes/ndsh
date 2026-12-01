@@ -80,7 +80,12 @@ ndsh._apply_event({
   data = {
     turn = 1,
     step = 1,
-    message = { content = { { type = "text", text = "hi. running a command:\n\n```sh\nls\n```" } } },
+    message = {
+      content = {
+        { type = "reasoning", text = "thinking about the right tool" },
+        { type = "text", text = "hi. running a command:\n\n```sh\nls\n```" },
+      },
+    },
   },
 })
 ndsh._apply_event({
@@ -128,18 +133,19 @@ check(
 -- first; selecting an entry jumps the chat window to it. Telescope is
 -- absent under -u NONE, so this exercises the vim.ui.select fallback.
 local scanned = require("ndsh.ui.messages").scan(chat_buf)
-check("scanner finds user, assistant and tool entries", #scanned == 3)
-if #scanned == 3 then
+check("scanner finds user, thinking, assistant and tool entries", #scanned == 4)
+if #scanned == 4 then
   check("scanner newest first is the tool call", scanned[1].kind == "tool" and scanned[1].icon == "✓")
   check(
     "scanner assistant entry carries first line",
     scanned[2].kind == "assistant" and scanned[2].text:find("hi. running", 1, true) ~= nil
   )
+  check("scanner lists the thinking block", scanned[3].kind == "thinking" and scanned[3].icon == "∴")
   check(
     "scanner user entry carries the prompt",
-    scanned[3].kind == "user" and scanned[3].text == "hello ndsh"
+    scanned[4].kind == "user" and scanned[4].text == "hello ndsh"
   )
-  check("scanner user ordinal holds the message", scanned[3].ordinal:find("hello ndsh", 1, true) ~= nil)
+  check("scanner user ordinal holds the message", scanned[4].ordinal:find("hello ndsh", 1, true) ~= nil)
   local decline = vim.ui.select
   vim.ui.select = function(items, _, cb)
     cb(items[#items]) -- oldest entry: the user prompt
@@ -148,7 +154,7 @@ if #scanned == 3 then
   vim.ui.select = decline
   check(
     "scanner jump lands on the user header",
-    vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == scanned[3].lnum
+    vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == scanned[4].lnum
   )
 end
 
@@ -352,21 +358,25 @@ check(
 )
 vim.api.nvim_win_set_cursor(chat_win3, { 1, 0 })
 press("J")
-check("J lands on the assistant header", cursor_line() == 4)
-press("J")
-check("J lands inside the tool output", cursor_line() == 12)
+check("J lands inside the thinking block", cursor_line() == 5)
 check(
-  "tool output fold opened by the jump",
+  "thinking fold opened by the jump",
   vim.api.nvim_win_call(chat_win3, function()
-    return vim.fn.foldclosed(12) == -1
+    return vim.fn.foldclosed(5) == -1
   end)
 )
 press("J")
-check("J stops at the last block (no wrap)", cursor_line() == 12)
+check("J lands on the assistant header", cursor_line() == 7)
+press("J")
+check("J lands inside the tool output", cursor_line() == 15)
+press("J")
+check("J stops at the last block (no wrap)", cursor_line() == 15)
 press("K")
-check("K steps back to the tool header", cursor_line() == 11)
+check("K steps back to the tool header", cursor_line() == 14)
 press("K")
-check("K reaches the assistant header", cursor_line() == 4)
+check("K reaches the assistant header", cursor_line() == 7)
+press("K")
+check("K reaches the thinking header", cursor_line() == 4)
 press("K")
 check("K reaches the first block", cursor_line() == 1)
 press("K")
