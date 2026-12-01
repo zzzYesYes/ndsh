@@ -107,6 +107,11 @@ Tool approvals (`dsh.approval`) and structured user questions
 allow once / reject / cancel, with the tool's arguments shown when the
 `tool/call` event arrived first. Dismissing is never an approval.
 
+Option questions always end with a "Type your own answer…" entry for free
+text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
+marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays
+single-select).
+
 ## Usage
 
 `/usage` (or `:NDSHUsage`) prints two transcript notices: a session token

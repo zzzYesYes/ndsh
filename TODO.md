@@ -21,11 +21,12 @@ picker and winbar indicator ship with per-route persistence.
 
 ## Rendering
 
+- ~~Multi-select user questions~~ — shipped: custom-answer entry on every
+  option list, telescope multi-picker for multiSelect, single-select
+  fallback otherwise.
 - **Approval diffs**: the card shows tool arguments via tool/call
   correlation; rendered diffs for file edits need the arguments on the
   approval request itself (upstream).
-- **Multi-select user questions**: toggle several options for
-  `multiSelect` questions instead of single-select.
 
 ## Upstream (fork of deepseek-harness)
 

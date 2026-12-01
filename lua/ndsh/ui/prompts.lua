@@ -72,6 +72,91 @@ function M.approval(params, respond, conv_name, call)
   end)
 end
 
+local CUSTOM_LABEL = "Type your own answer…"
+
+---Collect one answer from a list of options plus the custom entry.
+---multiSelect opens a telescope picker (<Tab> marks, <CR> confirms);
+---without telescope (or single-select) vim.ui.select picks one.
+---@param q table AskUserQuestionItem
+---@param prompt string
+---@param done fun(answer: table|nil)
+local function pick_options(q, prompt, done)
+  local labels = {}
+  for _, opt in ipairs(q.options) do
+    labels[#labels + 1] = opt.label or tostring(opt)
+  end
+  labels[#labels + 1] = CUSTOM_LABEL
+
+  ---@param text string|nil
+  local function ask_custom()
+    vim.ui.input({ prompt = prompt .. " " }, function(text)
+      if text and text ~= "" then
+        done({ id = q.id, selected = {}, custom = text })
+      elseif text == "" then
+        done({ id = q.id, selected = {} })
+      else
+        done(nil)
+      end
+    end)
+  end
+
+  local ok, pickers = q.multiSelect and pcall(require, "telescope.pickers")
+  if not ok then
+    vim.ui.select(labels, { prompt = prompt }, function(choice, idx)
+      if not idx then
+        return done(nil)
+      end
+      if choice == CUSTOM_LABEL then
+        return ask_custom()
+      end
+      done({ id = q.id, selected = { choice } })
+    end)
+    return
+  end
+  local finders = require("telescope.finders")
+  local conf = require("telescope.config").values
+  local actions = require("telescope.actions")
+  local action_state = require("telescope.actions.state")
+  pickers
+    .new({}, {
+      prompt_title = prompt,
+      finder = finders.new_table({ results = labels }),
+      sorter = conf.generic_sorter({}),
+      attach_mappings = function(prompt_bufnr)
+        actions.select_default:replace(function()
+          local picker = action_state.get_current_picker(prompt_bufnr)
+          local multi = picker:get_multi_selection()
+          actions.close(prompt_bufnr)
+          local selected = {}
+          local wants_custom = false
+          local entries = #multi > 0 and multi or { action_state.get_selected_entry() }
+          for _, entry in ipairs(entries) do
+            local label = entry and entry.value
+            if label == CUSTOM_LABEL then
+              wants_custom = true
+            elseif label then
+              selected[#selected + 1] = label
+            end
+          end
+          if #selected == 0 and not wants_custom then
+            return done(nil)
+          end
+          if not wants_custom then
+            return done({ id = q.id, selected = selected })
+          end
+          vim.ui.input({ prompt = prompt .. " " }, function(text)
+            if text == nil then
+              return done(nil)
+            end
+            done({ id = q.id, selected = selected, custom = text ~= "" and text or nil })
+          end)
+        end)
+        return true
+      end,
+    })
+    :find()
+end
+
 ---Ask one question, then continue the batch.
 ---@param q table AskUserQuestionItem
 ---@param prefix string prompt prefix (session attribution)
@@ -82,17 +167,7 @@ local function ask_one(q, prefix, done)
     prompt = prompt .. "\n" .. q.detail
   end
   if q.options and #q.options > 0 then
-    local labels = {}
-    for _, opt in ipairs(q.options) do
-      labels[#labels + 1] = opt.label or tostring(opt)
-    end
-    vim.ui.select(labels, { prompt = prompt }, function(_, idx)
-      if idx then
-        done({ id = q.id, selected = { labels[idx] } })
-      else
-        done(nil)
-      end
-    end)
+    pick_options(q, prompt, done)
   else
     vim.ui.input({ prompt = prompt .. " " }, function(text)
       if text and text ~= "" then

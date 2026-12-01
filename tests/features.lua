@@ -223,6 +223,40 @@ check(
 check("route provider connects and restarts", restarted == 5)
 vim.env.DSH_HOME = nil
 
+-- 10. User questions: the custom-answer entry yields typed text, and a
+-- normal option pick answers with its label.
+input_answers = { "my own answer" }
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item == "Type your own answer…" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+local answers
+require("ndsh.ui.prompts").user_question({
+  questions = { { id = "q1", question = "pick one", options = { { label = "a" }, { label = "b" } } } },
+}, function(result)
+  answers = result
+end)
+check("custom answer entry yields typed text", answers ~= nil and answers.answers and answers.answers[1].custom == "my own answer")
+
+answers = nil
+vim.ui.select = function(items, _, on_choice)
+  on_choice(items[1], 1)
+end
+require("ndsh.ui.prompts").user_question({
+  questions = { { id = "q2", question = "pick", options = { { label = "a" }, { label = "b" } }, multiSelect = true } },
+}, function(result)
+  answers = result
+end)
+check(
+  "multiSelect falls back to a single pick without telescope",
+  answers ~= nil and answers.answers[1].selected[1] == "a"
+)
+
 ndsh.restart_session = orig_restart
 vim.fn.delete(store_dir, "rf")
 
