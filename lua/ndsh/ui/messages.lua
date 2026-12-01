@@ -100,9 +100,8 @@ function M.scan(buf)
 end
 
 ---Jump to the next/previous transcript block relative to the cursor in the
----window showing buf, one way only — no wrap at the ends. Forward lands a
----tool block on its first folded output line (opened with zv); backward
----always lands on block headers, so backing out of an output never stalls.
+---window showing buf, one way only — no wrap at the ends. Always lands on
+---block headers, never opens folds (za/<Tab> opens on demand).
 ---@param buf integer chat buffer
 ---@param dir integer 1 forward, -1 backward
 ---@param count integer blocks to move
@@ -150,25 +149,9 @@ function M.goto_block(buf, dir, count)
   if not entry then
     return
   end
-  local target = entry.lnum
-  if dir == 1 and (entry.kind == "tool" or entry.kind == "thinking") then
-    local next_line = vim.api.nvim_buf_get_lines(buf, target, target + 1, false)[1]
-    -- Folded content lives under the header: "  │ " lines for tools, free
-    -- text for thinking. Land on it so zv opens the fold; stay on the
-    -- header when there is no content (empty tool output).
-    local is_content = entry.kind == "tool" and next_line and next_line:sub(1, 6) == "  │ "
-      or entry.kind == "thinking"
-        and next_line
-        and next_line:match("%S") ~= nil
-        and not HEADERS[next_line]
-        and not is_boundary(next_line)
-    if is_content then
-      target = target + 1
-    end
-  end
-  vim.api.nvim_win_set_cursor(win, { target, 0 })
+  vim.api.nvim_win_set_cursor(win, { entry.lnum, 0 })
   vim.api.nvim_win_call(win, function()
-    vim.cmd("normal! zvzz")
+    vim.cmd("normal! zz")
   end)
 end
 

@@ -358,23 +358,27 @@ check(
 )
 vim.api.nvim_win_set_cursor(chat_win3, { 1, 0 })
 press("J")
-check("J lands inside the thinking block", cursor_line() == 5)
+check("J lands on the thinking header", cursor_line() == 4)
 check(
-  "thinking fold opened by the jump",
+  "folds stay closed on landing",
   vim.api.nvim_win_call(chat_win3, function()
-    return vim.fn.foldclosed(5) == -1
+    return vim.fn.foldclosed(5) ~= -1
   end)
 )
 press("J")
 check("J lands on the assistant header", cursor_line() == 7)
 press("J")
-check("J lands inside the tool output", cursor_line() == 15)
+check("J lands on the tool header", cursor_line() == 14)
+check(
+  "tool output fold stays closed on landing",
+  vim.api.nvim_win_call(chat_win3, function()
+    return vim.fn.foldclosed(15) ~= -1
+  end)
+)
 press("J")
-check("J stops at the last block (no wrap)", cursor_line() == 15)
+check("J stops at the last block (no wrap)", cursor_line() == 14)
 press("K")
-check("K steps back to the tool header", cursor_line() == 14)
-press("K")
-check("K reaches the assistant header", cursor_line() == 7)
+check("K steps back to the assistant header", cursor_line() == 7)
 press("K")
 check("K reaches the thinking header", cursor_line() == 4)
 press("K")
