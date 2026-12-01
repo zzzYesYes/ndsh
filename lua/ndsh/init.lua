@@ -390,13 +390,9 @@ local function goto_conversation(conv)
     -- Transcript first: it is keyed by the original wire id, which a
     -- fresh-start fallback replaces.
     restore_transcript(conv)
-    if conv.cwd and conv.cwd ~= vim.uv.cwd() then
-      -- dsh stores wire sessions per working directory; from another cwd
-      -- there is nothing to resume.
-      start_fresh(conv, ("session was in %s; starting fresh here"):format(vim.fn.fnamemodify(conv.cwd, ":~")))
-    else
-      resume_conversation(conv)
-    end
+    -- dsh resolves stored sessions across project directories (the store
+    -- scan is not cwd-scoped), so resume works from any cwd.
+    resume_conversation(conv)
   end
   show_conversation(conv)
   conv:mark_read()
