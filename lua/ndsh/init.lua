@@ -387,9 +387,12 @@ local function resume_conversation(conv, after)
       conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
       persist_save()
       conv:refresh_chrome()
-      -- Re-assert the recorded working directory (e.g. after /cwd).
+      -- Re-assert the recorded working directory (e.g. after /cwd) and its
+      -- sandbox write grant (grants are runtime-only per the sandbox
+      -- contract, so they must be re-registered after every resume).
       if conv.cwd then
         state.runtime:set_cwd(conv.id, conv.cwd, nil)
+        state.runtime:grant_writable_root(conv.id, conv.cwd, nil)
       end
       settle()
     end)
@@ -787,6 +790,9 @@ function M.set_cwd(conv, path)
         })
         return
       end
+      -- The sandbox boundary follows the session's immutable header cwd;
+      -- grant writes under the new directory explicitly (wire-plus).
+      state.runtime:grant_writable_root(conv.id, path)
       conv:apply_op({ op = "notice", text = "working directory: " .. vim.fn.fnamemodify(path, ":~") })
     end)
     return

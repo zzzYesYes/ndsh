@@ -304,6 +304,26 @@ function M:set_cwd(session_id, path, cb)
   end)
 end
 
+---Grant a session write access under a directory beyond its header cwd
+---(session/grant-writable-root, wire-plus extension). Runtime-only per the
+---sandbox contract; callers re-register after resume.
+---@param session_id string
+---@param directory string
+---@param cb fun(err: table|nil)|nil
+function M:grant_writable_root(session_id, directory, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/grant-writable-root", { sessionId = session_id, directory = directory }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 function M:stop()
   -- Invalidate first: callbacks from the dying process are then ignored,
   -- and stop() itself owns the quiet "stopped" state transition. The state

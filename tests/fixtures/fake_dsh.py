@@ -193,6 +193,8 @@ def main():
             notify("session.status", {"sessionId": sid, "status": "idle"})
         elif method == "session/working-directory/set":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
+        elif method == "session/grant-writable-root":
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
         elif method == "session/history":
             sid = msg["params"]["sessionId"]
             events = history_of(sid)
