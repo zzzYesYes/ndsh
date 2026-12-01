@@ -382,6 +382,29 @@ do
   )
 end
 
+-- Client log: level gating, file creation, truncation helper.
+do
+  local dir = vim.fn.tempname()
+  vim.env.XDG_STATE_HOME = dir
+  local log = require("ndsh.log")
+  log.setup({ log = { level = "info" } })
+  log.info("hello info")
+  log.debug("hidden debug")
+  log.warn("hello warn")
+  local file = log.current_file()
+  check("log file created", file ~= nil and vim.fn.filereadable(file) == 1)
+  local content = table.concat(vim.fn.readfile(file), "\n")
+  check(
+    "info and warn logged, debug gated out",
+    content:find("hello info", 1, true) ~= nil
+      and content:find("hello warn", 1, true) ~= nil
+      and content:find("hidden debug", 1, true) == nil
+  )
+  check("log.short truncates long values", #log.short(("x"):rep(500)) < 210)
+  vim.env.XDG_STATE_HOME = nil
+  vim.fn.delete(dir, "rf")
+end
+
 -- pi-ai route management: routes.json drives the managed patch block.
 do
   local routes = require("ndsh.routes")

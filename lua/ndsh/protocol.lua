@@ -1,6 +1,8 @@
 --- JSON-RPC 2.0 client over a line transport, matching the dsh SDK wire:
 --- one message per \n-terminated line; malformed lines are ignored.
 --- Server-to-client requests are answered asynchronously through respond().
+local log = require("ndsh.log")
+
 local M = {}
 M.__index = M
 
@@ -24,13 +26,16 @@ end
 function M:handle_line(line)
   local ok, msg = pcall(vim.json.decode, line)
   if not ok or type(msg) ~= "table" then
+    log.warn("wire: malformed frame", log.short(line))
     return
   end
   if msg.id ~= nil and msg.method ~= nil then
+    log.debug("wire <- request", msg.method, "id=" .. tostring(msg.id), log.short(msg.params))
     -- Server-to-client request: the handler answers through respond(),
     -- possibly much later (e.g. after a vim.ui prompt).
     self.handlers.on_request(msg.method, msg.params, function(result, err)
       if err then
+        log.debug("wire -> error", msg.method, "id=" .. tostring(msg.id), log.short(err))
         self.transport.send(encode({ jsonrpc = "2.0", id = msg.id, error = err }))
       else
         if result == nil then
@@ -45,12 +50,14 @@ function M:handle_line(line)
       return
     end
     self.pending[msg.id] = nil
+    log.debug("wire <- response id=" .. tostring(msg.id), msg.error and ("error " .. log.short(msg.error)) or "ok")
     if msg.error then
       cb(nil, msg.error)
     else
       cb(msg.result, nil)
     end
   elseif msg.method ~= nil then
+    log.debug("wire <- notify", msg.method, log.short(msg.params))
     self.handlers.on_notification(msg.method, msg.params)
   end
 end
@@ -63,6 +70,7 @@ function M:request(method, params, cb)
   self.next_id = self.next_id + 1
   local id = self.next_id
   self.pending[id] = cb
+  log.debug("wire -> request", method, "id=" .. tostring(id), log.short(params))
   self.transport.send(encode({
     jsonrpc = "2.0",
     id = id,

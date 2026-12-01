@@ -51,12 +51,15 @@ end
 ---@param argv string[]
 ---@param cb fun(body: string|nil, status: integer|nil)
 local function run_get(argv, cb)
+  local url = argv[#argv]
   vim.system(argv, {}, function(res)
     vim.schedule(function()
       if res.code ~= 0 then
+        require("ndsh.log").info("provider fetch failed (network)", url)
         return cb(nil, nil)
       end
       local body, code = (res.stdout or ""):match("^([%s%S]*)\n(%d+)$")
+      require("ndsh.log").debug("provider fetch", url, "->", code or "?")
       cb(body, tonumber(code))
     end)
   end)

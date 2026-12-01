@@ -84,8 +84,11 @@ M.defaults = {
     --- the active provider merge on top at spawn time.
     env = {}, ---@type table<string, string>
   },
-  --- Providers offered by :NDSHConnect. `env` lists the variables the
-  --- provider authenticates with; `default_model` prefill the model prompt.
+  --- Client log: one file per nvim process at stdpath("state")/ndsh/logs/,
+  --- pruned to the newest 10. level: "off" | "error" | "warn" | "info" |
+  --- "debug" (debug adds full wire frames; secrets are never logged).
+  log = { level = "info" }, ---@type table
+  --- Providers offered by :NDSHConnect. `env` lists the variables the  --- provider authenticates with; `default_model` prefill the model prompt.
   --- `models_url` + `auth` ("bearer" | "anthropic") enable live model
   --- discovery; `console_url` points at the provider's key page;
   --- `account_login` offers browser login (the dsh account flow persists

@@ -3,6 +3,7 @@
 --- is routed to callbacks by the session id embedded in the notification.
 local Job = require("ndsh.job")
 local Protocol = require("ndsh.protocol")
+local log = require("ndsh.log")
 
 local M = {}
 M.__index = M
@@ -64,6 +65,9 @@ function M.new(cfg, cb)
 end
 
 local function set_state(self, state)
+  if self.state ~= state then
+    log.info("runtime:", self.state, "->", state)
+  end
   self.state = state
   self.cb.on_state(state)
 end
@@ -143,6 +147,7 @@ function M:start()
       if #self.log > 200 then
         table.remove(self.log, 1)
       end
+      log.debug("runtime stderr:", line)
     end,
     on_exit = function(code)
       if self.gen ~= gen then

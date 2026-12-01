@@ -133,6 +133,7 @@ function M.install(cfg, cb)
   local dest = root()
   local runtime_dir = dest .. "/runtime"
   vim.fn.mkdir(runtime_dir, "p")
+  require("ndsh.log").info("bootstrap: managed runtime at", dest)
 
   local install_dsh ---@type function
   local finish = function()

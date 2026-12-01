@@ -125,14 +125,17 @@ end
 ---@param cfg table
 ---@param cb fun(ok: boolean, err: string|nil)
 function M.ensure(cfg, cb)
+  local log = require("ndsh.log")
   local installed = vim.fn.isdirectory(profile_dir() .. "/node_modules/ndsh-dsh-wire-plus") == 1
     and installed_spec() == SPEC
   local mounted_lines = vim.fn.filereadable(patch_path()) == 1 and vim.fn.readfile(patch_path()) or {}
   local function finish()
     ensure_mount()
+    log.info("wire-plus ready (v" .. VERSION .. ")")
     cb(true)
   end
   if installed then
+    log.debug("wire-plus already installed")
     return finish()
   end
   ensure_pnpm(cfg, function(ok, err)

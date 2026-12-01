@@ -163,6 +163,7 @@ local function sync(cfg)
   end
   vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
   vim.fn.writefile(body, path)
+  require("ndsh.log").info("routes synced to profile patch")
   return true
 end
 

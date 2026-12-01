@@ -171,6 +171,7 @@ local function new_conversation(name, stored)
   if stored then
     conv.plan_active = stored.plan_active
   end
+  require("ndsh.log").info("session", stored and "restored" or "created", conv.id, conv.name)
   conv.resume_state = stored and "detached" or "live"
   state.conversations[#state.conversations + 1] = conv
   state.by_id[conv.id] = conv
@@ -189,6 +190,7 @@ local function show_conversation(conv)
   end
   state.active = conv
   touch(conv)
+  require("ndsh.log").debug("show session", conv.id, conv.name)
   conv:open()
   M._ensure_runtime()
 end
@@ -205,6 +207,9 @@ end
 function M.setup(opts)
   opts = opts or {}
   state.cfg = config.resolve(opts)
+  require("ndsh.log").setup(state.cfg)
+  local log = require("ndsh.log")
+  log.info("setup", log.short({ layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model }))
   -- The stored route applies only when setup() left provider/model at
   -- defaults; explicit configuration always wins over stored selection.
   local explicit = opts.dsh and (opts.dsh.provider ~= nil or opts.dsh.model ~= nil)
@@ -355,8 +360,11 @@ local function resume_conversation(conv, after)
     return
   end
   conv.resume_state = "resuming"
+  local log = require("ndsh.log")
+  log.info("resume session", conv.id, conv.name)
   state.runtime:resume(conv.id, function(_, err)
     if err then
+      log.warn("resume failed for", conv.id, log.short(err))
       start_fresh(conv, "previous session could not be resumed; starting fresh")
       vim.notify(("ndsh: could not resume %q; starting fresh"):format(conv.name), vim.log.levels.WARN)
       settle()
@@ -364,6 +372,7 @@ local function resume_conversation(conv, after)
     end
     conv.resume_state = "live"
     conv.wire_touched = true
+    log.info("resumed", conv.id, conv.name)
     -- Rebuild the transcript from the wire log when the runtime serves
     -- history (wire-plus): real events replay through the real projection,
     -- restoring folds, tool states and the context meter. The persisted
@@ -528,6 +537,7 @@ end
 
 ---@param conv table
 function M._delete_conversation(conv)
+  require("ndsh.log").info("delete session", conv.id, conv.name)
   if conv:is_open() then
     conv:hide()
   end
@@ -594,6 +604,8 @@ function M._on_send(conv, text)
     text = conv --[[@as string]]
     conv = active_conversation()
   end
+  local log = require("ndsh.log")
+  log.debug("send on", conv.id, log.short(text, 120))
   if commands.run(conv, text) then
     return
   end
@@ -704,6 +716,12 @@ function M._ensure_runtime()
       end
     end,
     on_notify = function(msg, level)
+      local log = require("ndsh.log")
+      if level >= vim.log.levels.WARN then
+        log.warn("notify:", msg)
+      else
+        log.info("notify:", msg)
+      end
       vim.notify(msg, level)
     end,
     on_approval = function(params, respond)
@@ -1183,11 +1201,23 @@ function M.select_reasoning_effort()
     :find()
 end
 
----Show the runtime's captured stderr log in a scratch split.
+---Show the client log (this process) with the runtime's captured stderr
+---appended, in a scratch split. The file path is the bug-report artifact.
 function M.show_logs()
-  local lines = state.runtime and state.runtime:logs() or {}
+  local log = require("ndsh.log")
+  local lines = {}
+  local file = log.current_file()
+  if file and vim.fn.filereadable(file) == 1 then
+    vim.list_extend(lines, vim.fn.readfile(file))
+    lines[#lines + 1] = ""
+  end
+  local rlines = state.runtime and state.runtime:logs() or {}
+  if #rlines > 0 then
+    lines[#lines + 1] = "── runtime stderr (live ring buffer) ──"
+    vim.list_extend(lines, rlines)
+  end
   if #lines == 0 then
-    lines = { "(no runtime logs)" }
+    lines = { "(no logs yet)" }
   end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
