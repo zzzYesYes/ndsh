@@ -223,6 +223,32 @@ check(
     )
 )
 check("route provider connects and restarts", restarted == 5)
+
+-- 9b. The picker lists every model declared on a connected managed route,
+-- even when live discovery returns a smaller catalog.
+local picker_items
+local saved_fetch = catalog.fetch
+catalog.fetch = function(provider, _, cb)
+  if provider.id == "moonshotai" then
+    cb({ "kimi-k3" }, 200)
+  else
+    cb(nil, nil)
+  end
+end
+vim.ui.select = function(items, _, on_choice)
+  picker_items = items
+  on_choice(nil, nil)
+end
+ndsh.setup({ store_path = store_path, dsh = { auto_connect = false } })
+ndsh.select_model()
+catalog.fetch = saved_fetch
+local saw_route_model = false
+for _, item in ipairs(picker_items or {}) do
+  if item.provider == "moonshotai" and item.model == "kimi-k2-0905-preview" then
+    saw_route_model = true
+  end
+end
+check("model picker lists models declared on the managed route", saw_route_model)
 vim.env.DSH_HOME = nil
 
 -- 10. User questions: the custom-answer entry yields typed text, and a

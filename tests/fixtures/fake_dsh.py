@@ -231,7 +231,7 @@ def main():
                 "result": {
                     "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
                     "ndshWirePlus": {
-                        "version": "0.5.1",
+                        "version": "0.5.2",
                         "features": [
                             "session/cancel", "session/history",
                             "session/grant-writable-root", "session/set_model",

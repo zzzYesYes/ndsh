@@ -1372,6 +1372,18 @@ function M.select_model(opts)
       add(provider, entry.model)
     end
   end
+  -- Every model declared on a connected managed route, not just the one
+  -- last stored: discovery can return a smaller catalog (or fail), and the
+  -- route is the authoritative list of models the runtime accepts.
+  for provider, route in pairs(require("ndsh.routes").list(state.cfg)) do
+    if type(store[provider]) == "table" then
+      for _, m in ipairs(route.models or {}) do
+        if type(m) == "table" and type(m.id) == "string" then
+          add(provider, m.id, m.name)
+        end
+      end
+    end
+  end
   local function apply(provider, model)
     -- A model picked from discovery may not be declared on the pi-ai route
     -- yet; add it before the runtime switches to it.
