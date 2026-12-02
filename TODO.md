@@ -113,6 +113,25 @@ in `docs/features.md`; wire-level gaps and their rationale live in
    block with an indicator, and retire it when the queue is discarded
    (abort/runtime stop).
 
+## Token economy (deferred)
+
+1. **Cut read/grep output, not just bash.** rtk 1.3.0 plus
+   `dsh-rtk-minimal` are installed in the sdk profile (machine-local, not
+   repo state; rollback with `dsh plugin --profile sdk remove
+   dsh-rtk-minimal`). The plugin only rewrites the `bash` tool
+   (`exec.name == "bash"`); dsh's native `read`/`grep` results bypass it,
+   and those are the largest remaining token source. Options, cheapest
+   first: tune the native `spill-policy` (`maxInlineTokens` 12500 → ~10000)
+   and `tool-result-pruner` (8192/4096/1024 → 6144/3072/768) in
+   `~/.dsh/profiles/sdk/cordis.patch.yml`; or write a no-peer
+   `tools/post-execute` head/tail compressor that defers to spill. Plugin
+   candidates are not clean fits: `@wingsbutterfly/dsh-rtk` compacts
+   bash/read/grep but needs `@deepseek-ai/{cordis,dsh-tools,dsh-commands,
+   dsh-system-prompt}` (missing from the sdk profile, peers off),
+   `dsh-rtk-workbench` imports cordis and targets the web UI, `dsh-sift`
+   pins `<0.2`, and `dsh-sieve` pins `0.2.1-rc.*`. Measure with
+   `rtk gain` and real usage first; bash output is only part of the bill.
+
 ## Not planned
 
 - **SDK model-catalog query**: superseded by live provider HTTP discovery,
