@@ -64,7 +64,41 @@ end
 ---@param id string session id
 ---@return string
 local function transcript_path(cfg, id)
-  return ("%s/transcripts/%s.md"):format(store_dir(cfg), id)
+  -- A NUL in a path would turn the String into a Blob; ids come off the wire.
+  return ("%s/transcripts/%s.md"):format(store_dir(cfg), (tostring(id):gsub("%z", "")))
+end
+
+---Coerce rendered lines to something writefile() accepts. It takes only
+---Strings and Integers; everything else aborts the whole save and silently
+---loses the transcript. Measured against writefile():
+---  String containing a NUL  -> E974 (the Lua->Vim conversion yields a Blob)
+---  Float                    -> E805      Boolean -> E5299
+---  List                     -> E745      Funcref -> E703
+---Newlines, CR, tabs, ESC, DEL and invalid UTF-8 all write fine, so NUL is
+---the only hostile byte inside a String. Transcripts are text: drop NULs and
+---stringify anything else rather than trusting the caller.
+---@param lines any[]
+---@return string[]
+local function to_lines(lines)
+  local out, bad = {}, {}
+  for i, v in ipairs(lines) do
+    if type(v) == "string" then
+      if v:find("\0", 1, true) then
+        bad[#bad + 1] = ("%d:nul"):format(i)
+        out[i] = (v:gsub("%z", ""))
+      else
+        out[i] = v
+      end
+    else
+      bad[#bad + 1] = ("%d:%s"):format(i, type(v))
+      local ok, s = pcall(tostring, v)
+      out[i] = ok and s or ""
+    end
+  end
+  if #bad > 0 then
+    require("ndsh.log").warn("transcript: sanitized lines: " .. table.concat(bad, ","))
+  end
+  return out
 end
 
 ---@param cfg table
@@ -73,7 +107,7 @@ end
 function M.save_transcript(cfg, id, lines)
   local path = transcript_path(cfg, id)
   vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
-  vim.fn.writefile(lines, path)
+  vim.fn.writefile(to_lines(lines), path)
   vim.fn.setfperm(path, "rw-------")
 end
 
