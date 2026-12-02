@@ -67,13 +67,12 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   queued), skips the pin and chrome in `apply_event`, and scrolls once at the
   end; replaying the full 1.4k events through the new writer measures
   **25 ms** with 369 folds. Verify on the next restart.
-- **Open: large transcripts lose markdown highlighting.** `end_replay` and
-  `restore` leave treesitter off above 6000 lines, so a 17.5k-line session
-  comes back plain (header/tool extmarks only) and live output stays plain
-  for the rest of the process. A forced full parse of that transcript
-  measures ~520 ms, so the cutoff saves ~0.5 s at a visible formatting cost;
-  consider restarting treesitter after the replay (possibly deferred) and
-  after `restore`, since stock runtimes never rebuild the transcript.
+- **Large transcripts use legacy markdown syntax.** `end_replay` and
+  `restore` keep treesitter off above 6000 lines but set `syntax=markdown`,
+  so the style is back without a full-buffer parse (a forced 17.5k-line
+  treesitter parse measures ~520 ms). Header/tool extmarks still take
+  precedence on their lines. Revisit only if inline treesitter markdown is
+  missed enough to justify a deferred full parse.
 
 ## QoL backlog (investigated, not scheduled)
 

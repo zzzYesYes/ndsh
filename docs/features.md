@@ -49,7 +49,10 @@ installed (automatic on the managed runtime), the transcript is rebuilt from
 the wire session's durable event log (`session/history`) — real events
 replayed through the real projection, restoring folds, tool states, plan
 mode, and the context meter; the file copy stays as the instant path
-(navigator preview) and the stock-runtime fallback.
+(navigator preview) and the stock-runtime fallback. Replay suspends
+markdown parsing and creates folds once at the end; transcripts over 6000
+lines use legacy markdown syntax instead of a full-buffer treesitter parse,
+so large sessions resume fast and stay styled.
 
 ## Transcript navigation
 

@@ -122,7 +122,9 @@ function M.create(keys, suffix)
   -- Named (uniquely per conversation), so :edit in the pane cannot reuse
   -- this buffer for a file.
   vim.api.nvim_buf_set_name(buf, "ndsh://chat/" .. suffix)
-  pcall(vim.treesitter.start, buf, "markdown")
+  if not pcall(vim.treesitter.start, buf, "markdown") then
+    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
+  end
   states[buf] = { empty = true, msg_open = false, tools = {} }
 
   vim.keymap.set("n", "q", function()
@@ -382,7 +384,15 @@ function M.end_replay(buf)
     end)
   end
   if vim.api.nvim_buf_line_count(buf) <= 6000 then
-    pcall(vim.treesitter.start, buf, "markdown")
+    if not pcall(vim.treesitter.start, buf, "markdown") then
+      -- Parser missing: fall back to the runtime's markdown syntax.
+      pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
+    end
+  else
+    -- Full-buffer treesitter parsing of a huge replay is a visible hitch.
+    -- Legacy markdown syntax highlights lazily by viewport, so the style
+    -- comes back without the one-time parse.
+    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
   end
 end
 
@@ -397,9 +407,11 @@ function M.restore(buf, lines)
     return
   end
   -- A large persisted transcript is about to be wiped and rebuilt from wire
-  -- history anyway; do not pay for markdown parsing it first.
+  -- history anyway; do not pay for markdown parsing it first. Legacy syntax
+  -- still gives the transcript its markdown style.
   if #lines > 6000 then
     pcall(vim.treesitter.stop, buf)
+    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
   end
   append_lines(buf, lines)
   for i, line in ipairs(lines) do
