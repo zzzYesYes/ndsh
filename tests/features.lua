@@ -224,31 +224,51 @@ check(
 )
 check("route provider connects and restarts", restarted == 5)
 
--- 9b. The picker lists every model declared on a connected managed route,
--- even when live discovery returns a smaller catalog.
-local picker_items
-local saved_fetch = catalog.fetch
-catalog.fetch = function(provider, _, cb)
+-- 9b. Live discovery is authoritative: models the provider no longer lists
+-- are not offered just because a hand-written route or the stored entry
+-- remembers them.
+local function picker_items_with(fetch_stub)
+  local items
+  local saved = catalog.fetch
+  catalog.fetch = fetch_stub
+  vim.ui.select = function(list, _, on_choice)
+    items = list
+    on_choice(nil, nil)
+  end
+  ndsh.setup({ store_path = store_path, dsh = { auto_connect = false } })
+  ndsh.select_model()
+  catalog.fetch = saved
+  return items or {}
+end
+local function has_model(items, provider, model)
+  for _, item in ipairs(items) do
+    if item.provider == provider and item.model == model then
+      return true
+    end
+  end
+  return false
+end
+
+local remote_items = picker_items_with(function(provider, _, cb)
   if provider.id == "moonshotai" then
     cb({ "kimi-k3" }, 200)
   else
     cb(nil, nil)
   end
-end
-vim.ui.select = function(items, _, on_choice)
-  picker_items = items
-  on_choice(nil, nil)
-end
-ndsh.setup({ store_path = store_path, dsh = { auto_connect = false } })
-ndsh.select_model()
-catalog.fetch = saved_fetch
-local saw_route_model = false
-for _, item in ipairs(picker_items or {}) do
-  if item.provider == "moonshotai" and item.model == "kimi-k2-0905-preview" then
-    saw_route_model = true
-  end
-end
-check("model picker lists models declared on the managed route", saw_route_model)
+end)
+check("model picker offers a live-catalog model", has_model(remote_items, "moonshotai", "kimi-k3"))
+check(
+  "model picker does not resurrect a model missing from the live catalog",
+  not has_model(remote_items, "moonshotai", "kimi-k2-0905-preview")
+)
+
+local fallback_items = picker_items_with(function(_, _, cb)
+  cb(nil, nil)
+end)
+check(
+  "model picker falls back to the route when discovery fails",
+  has_model(fallback_items, "moonshotai", "kimi-k2-0905-preview")
+)
 vim.env.DSH_HOME = nil
 
 -- 10. User questions: the custom-answer entry yields typed text, and a

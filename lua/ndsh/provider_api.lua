@@ -1,12 +1,17 @@
 --- Provider HTTP APIs: model catalogs and account balances. (The SDK has no
 --- catalog query yet — docs/upstream-sdk-plan.md item 4.) curl + vim.system
---- + vim.json only, same tool discipline as the bootstrap. Catalog results
---- cache in memory for the nvim session; failures are soft, callers fall
---- back to stored routes and free-text entry.
+--- + vim.json only, same tool discipline as the bootstrap. Successful
+--- catalogs cache for 60 seconds, so reopening the picker after a while
+--- refetches; failures are soft, callers fall back to stored routes and
+--- the free-text entry.
 local M = {}
 
----@type table<string, string[]|false> provider id -> model ids; false = failed
+---Successful catalog per provider with the time it was fetched. Failures
+---are never cached, and a stale entry is refetched, so reopening the
+---picker after the provider's catalog changes shows the new list.
+---@type table<string, { models: string[], at: integer }>
 local cache = {}
+local CACHE_TTL = 60
 
 ---The API key for a provider: stored credentials first, process env second.
 ---@param provider table cfg.providers entry
@@ -95,9 +100,9 @@ end
 ---@param env table<string, string>|nil stored credentials env
 ---@param cb fun(models: string[]|nil, status: integer|nil)
 function M.fetch(provider, env, cb)
-  if cache[provider.id] ~= nil then
-    local cached = cache[provider.id]
-    return cb(cached or nil, cached and 200 or nil)
+  local cached = cache[provider.id]
+  if cached and (os.time() - cached.at) < CACHE_TTL then
+    return cb(cached.models, 200)
   end
   local argv = curl_argv(provider, env)
   if not argv then
@@ -106,7 +111,7 @@ function M.fetch(provider, env, cb)
   run_get(argv, function(body, status)
     local models = status and status < 300 and body and parse(body) or nil
     if models then
-      cache[provider.id] = models
+      cache[provider.id] = { models = models, at = os.time() }
     end
     cb(models, status)
   end)

@@ -65,11 +65,15 @@ mode, and the context meter; the file copy stays as the instant path
 `:NDSHConnect` picks a provider, stores its API key (owner-only at
 `stdpath("data")/ndsh/credentials.json`), and offers the provider's live
 model catalog (fetched over HTTP; free text fallback). `:NDSHModel` switches
-models — active route, configured `dsh.models`, every model declared on a
-connected managed route, stored models, discovered catalog entries, and an
-"other model…" free-text entry per connected provider. `:NDSHReasoning`
-switches reasoning effort (`off`/`low`/`high`/`max` on the DeepSeek adapter;
-`auto` = adapter default).
+models — the active route, configured `dsh.models`, each connected
+provider's **live catalog** (the source of truth, cached for 60 seconds),
+and an "other model…" free-text entry per connected provider. A stale
+route/stored model is not offered just because it was used before; if a
+live scan fails, the managed route's declared models and the stored model
+are shown as fallbacks with a warning. If the provider no longer lists the
+active model, it stays visible marked `current (not in catalog)`.
+`:NDSHReasoning` switches reasoning effort (`off`/`low`/`high`/`max` on the
+DeepSeek adapter; `auto` = adapter default).
 
 Both switch the **active session only**: each session records its own route
 and effort in the harness log, so two chats can run different models at the

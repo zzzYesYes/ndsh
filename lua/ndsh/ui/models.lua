@@ -4,13 +4,27 @@
 --- "other model…" entry per connected provider (free-text model name).
 local M = {}
 
----@param item table { provider, model?, label?, current?, custom? }
+---Trailing state text for an entry: current, not in catalog, both.
+---@param item table
+---@return string
+local function marks(item)
+  local parts = {}
+  if item.current then
+    parts[#parts + 1] = "current"
+  end
+  if item.note then
+    parts[#parts + 1] = item.note
+  end
+  return #parts > 0 and ("  (" .. table.concat(parts, ", ") .. ")") or ""
+end
+
+---@param item table { provider, model?, label?, current?, custom?, note? }
 ---@return string
 local function display(item)
   if item.custom then
     return item.provider .. " / other model…"
   end
-  return (item.label or (item.provider .. " / " .. item.model)) .. (item.current and "  (current)" or "")
+  return (item.label or (item.provider .. " / " .. item.model)) .. marks(item)
 end
 
 ---Open the selector. Calls on_select(choice) with the chosen entry;
@@ -55,7 +69,8 @@ function M.open(candidates, on_select)
               return displayer({
                 { item.provider, "Comment" },
                 item.custom and { "other model…", "Special" } or (item.label or item.model)
-                  .. (item.current and "  ●" or ""),
+                  .. (item.current and "  ●" or "")
+                  .. (item.note and ("  (" .. item.note .. ")") or ""),
               })
             end,
           }

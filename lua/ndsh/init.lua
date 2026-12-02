@@ -1347,10 +1347,13 @@ function M.select_model(opts)
   local runtime_wide = (type(opts) == "table" and opts.runtime_wide == true) or conv == nil
   local credentials = require("ndsh.credentials")
   local store = credentials.load(state.cfg.store_path)
-  local cur_route = not runtime_wide and (conv.desired or conv.route) or nil
-  local cur_provider = (cur_route and cur_route.provider) or state.cfg.dsh.provider
-  local cur_model = (cur_route and cur_route.model) or state.cfg.dsh.model
-  local candidates, seen = {}, {}
+  local routes = require("ndsh.routes")
+  local route_list = routes.list(state.cfg)
+  local cur = (not runtime_wide and (conv.desired or conv.route)) or {
+    provider = state.cfg.dsh.provider,
+    model = state.cfg.dsh.model,
+  }
+  local candidates, seen, by_key = {}, {}, {}
   local function add(provider, model, label)
     if not provider or not model then
       return
@@ -1360,38 +1363,66 @@ function M.select_model(opts)
       return
     end
     seen[key] = true
-    candidates[#candidates + 1] = {
+    local item = {
       provider = provider,
       model = model,
       label = label,
-      current = provider == cur_provider and model == cur_model,
+      current = provider == cur.provider and model == cur.model,
     }
+    by_key[key] = item
+    candidates[#candidates + 1] = item
   end
-  add(state.cfg.dsh.provider, state.cfg.dsh.model)
+  -- The route in use first, then explicit config entries. Neither claims
+  -- availability: the active one is marked current, config entries are user
+  -- intent.
+  add(cur.provider, cur.model)
   for _, m in ipairs(state.cfg.dsh.models) do
     add(m.provider, m.model, m.label)
   end
+  local pcfg_by_id = {}
+  for _, pcfg in ipairs(state.cfg.providers) do
+    pcfg_by_id[pcfg.id] = pcfg
+  end
+  local connected = {}
   for provider, entry in pairs(store) do
     if provider ~= "_current" and type(entry) == "table" then
-      add(provider, entry.model)
+      connected[provider] = entry
     end
   end
-  -- Every model declared on a connected managed route, not just the one
-  -- last stored: discovery can return a smaller catalog (or fail), and the
-  -- route is the authoritative list of models the runtime accepts.
-  for provider, route in pairs(require("ndsh.routes").list(state.cfg)) do
-    if type(store[provider]) == "table" then
+  -- Config order first, then any stored provider no longer in cfg.providers.
+  local provider_order = {}
+  for _, pcfg in ipairs(state.cfg.providers) do
+    if connected[pcfg.id] then
+      provider_order[#provider_order + 1] = pcfg.id
+    end
+  end
+  local extras = {}
+  for provider in pairs(connected) do
+    if not pcfg_by_id[provider] then
+      extras[#extras + 1] = provider
+    end
+  end
+  table.sort(extras)
+  vim.list_extend(provider_order, extras)
+  -- Fallback only when the provider has no live catalog (offline/failed
+  -- scan): the route's declared models and the last stored model are the
+  -- best known-working set.
+  local function add_fallback(provider, entry)
+    local route = route_list[provider]
+    if route then
       for _, m in ipairs(route.models or {}) do
         if type(m) == "table" and type(m.id) == "string" then
           add(provider, m.id, m.name)
         end
       end
     end
+    if type(entry.model) == "string" then
+      add(provider, entry.model)
+    end
   end
   local function apply(provider, model)
     -- A model picked from discovery may not be declared on the pi-ai route
     -- yet; add it before the runtime switches to it.
-    local routes = require("ndsh.routes")
     if routes.is_route(state.cfg, provider) then
       routes.ensure_model(state.cfg, provider, model)
     end
@@ -1421,17 +1452,31 @@ function M.select_model(opts)
     end)
   end
   local opened = false
-  local function open_picker()
+  local remote_models = {}
+  local failed = {}
+  local function finish()
     if opened then
       return
     end
     opened = true
+    -- A live catalog is authoritative. If it no longer lists the active
+    -- model, keep that model visible as "current (not in catalog)" rather
+    -- than silently dropping the marker of the route actually in use.
+    local remote = remote_models[cur.provider]
+    local cur_item = by_key[cur.provider .. "\0" .. cur.model]
+    if remote and cur_item and not remote[cur.model] then
+      cur_item.note = "not in catalog"
+    end
+    if #failed > 0 then
+      vim.notify(
+        ("ndsh: live model list unavailable for %s — showing known models"):format(table.concat(failed, ", ")),
+        vim.log.levels.WARN
+      )
+    end
     -- One free-text entry per connected provider, listed last: any model
     -- name, stored credentials untouched.
-    for provider, entry in pairs(store) do
-      if provider ~= "_current" and type(entry) == "table" then
-        candidates[#candidates + 1] = { provider = provider, custom = true }
-      end
+    for _, provider in ipairs(provider_order) do
+      candidates[#candidates + 1] = { provider = provider, custom = true }
     end
     require("ndsh.ui.models").open(candidates, function(choice)
       if choice.custom then
@@ -1449,29 +1494,44 @@ function M.select_model(opts)
       apply(choice.provider, choice.model)
     end)
   end
-  -- Merge live catalogs from every connected provider that supports
-  -- discovery; the picker opens when all fetches settle (or fail soft).
+  -- Live catalogs are the source of truth for what a provider offers; the
+  -- stored/route models are only a fallback when a scan fails. The picker
+  -- opens once all fetches settle (or fail soft).
   local catalog = require("ndsh.provider_api")
   local pending = 0
-  for _, pcfg in ipairs(state.cfg.providers) do
-    local entry = store[pcfg.id]
-    if pcfg.models_url and type(entry) == "table" then
+  local looping = true
+  local function maybe_finish()
+    if not looping and pending == 0 then
+      finish()
+    end
+  end
+  for _, provider in ipairs(provider_order) do
+    local entry = connected[provider]
+    local pcfg = pcfg_by_id[provider]
+    if pcfg and pcfg.models_url then
       pending = pending + 1
       catalog.fetch(pcfg, entry.env, function(models)
         if models then
+          local set = {}
           for _, m in ipairs(models) do
-            add(pcfg.id, m)
+            set[m] = true
+            add(provider, m)
           end
+          remote_models[provider] = set
+        else
+          add_fallback(provider, entry)
+          failed[#failed + 1] = pcfg.label or provider
         end
         pending = pending - 1
-        if pending == 0 then
-          open_picker()
-        end
+        maybe_finish()
       end)
+    else
+      add_fallback(provider, entry)
     end
   end
+  looping = false
   if pending == 0 then
-    open_picker()
+    finish()
   else
     vim.notify("ndsh: fetching model catalogs…", vim.log.levels.INFO)
   end
