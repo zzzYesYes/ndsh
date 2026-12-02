@@ -5,7 +5,7 @@
 local M = {}
 
 --- wire-plus package version to install (git tag).
-local VERSION = "0.3.0"
+local VERSION = "0.4.0"
 local SPEC = ("github:zzzYesYes/dsh-wire-plus#v%s"):format(VERSION)
 
 local MARK_BEGIN = "# ndsh:wire-plus begin"
@@ -164,6 +164,11 @@ function M.ensure(cfg, cb)
       vim.schedule(function()
         if res.code ~= 0 then
           return cb(false, "wire-plus install failed: " .. vim.trim(res.stderr or res.stdout or ""))
+        end
+        -- Verify the pin actually landed; git-spec resolution can serve a
+        -- stale cache entry with a success exit.
+        if installed_spec() ~= SPEC then
+          return cb(false, "wire-plus install did not reach v" .. VERSION)
         end
         finish()
       end)

@@ -324,6 +324,31 @@ function M:grant_writable_root(session_id, directory, cb)
   end)
 end
 
+---Switch the runtime route live (session/set_model, wire-plus extension):
+---updates the server default and re-selects on every live agent. A stock
+---runtime rejects the method; callers fall back to a restart.
+---@param provider string
+---@param model string
+---@param effort string|nil
+---@param cb fun(err: table|nil)|nil
+function M:set_model(provider, model, effort, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  local params = { provider = provider, model = model }
+  if effort then
+    params.reasoningEffort = effort
+  end
+  self.protocol:request("session/set_model", params, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 function M:stop()
   -- Invalidate first: callbacks from the dying process are then ignored,
   -- and stop() itself owns the quiet "stopped" state transition. The state

@@ -21,6 +21,10 @@ seq = 0
 # Per-session plan mode, toggled by bare /plan like the real runtime.
 plan_state = {}
 
+# Sessions opened this process (query or resume); set_model broadcasts the
+# new route to them.
+live_sessions = set()
+
 STORE = os.environ.get("FAKE_DSH_STORE")
 
 
@@ -87,6 +91,7 @@ def text_block(text):
 def run_query(msg):
     params = msg["params"]
     session_id = params["sessionId"]
+    live_sessions.add(session_id)
     text = "".join(b.get("text", "") for b in params["contentBlocks"])
 
     send({"jsonrpc": "2.0", "id": msg["id"], "result": {"kind": "prompt", "messageId": "m-1"}})
@@ -185,6 +190,11 @@ def main():
             continue
         method = msg["method"]
         if method == "initialize":
+            if STORE:
+                # One line per process boot: tests count them to detect
+                # runtime restarts.
+                with open(STORE + ".boots", "a") as f:
+                    f.write("boot\n")
             send({
                 "jsonrpc": "2.0", "id": msg["id"],
                 "result": {"serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"}},
@@ -196,6 +206,7 @@ def main():
         elif method == "session/resume":
             sid = msg["params"]["sessionId"]
             if sid.startswith("persisted-") or sid in known_sessions():
+                live_sessions.add(sid)
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             else:
                 send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": "unknown session"}})
@@ -208,6 +219,15 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
         elif method == "session/grant-writable-root":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+        elif method == "session/set_model":
+            p = msg["params"]
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+            # Confirm the new route on every live session, like the wire's
+            # request/context does on the next request.
+            for sid in live_sessions:
+                event(sid, "request/context", {
+                    "provider": p["provider"], "model": p["model"], "contextWindow": 128000,
+                })
         elif method == "session/history":
             sid = msg["params"]["sessionId"]
             events = history_of(sid)

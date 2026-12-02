@@ -70,9 +70,10 @@ catalog entries, and an "other model…" free-text entry per connected
 provider. `:NDSHReasoning` switches reasoning effort (`off`/`low`/`high`/
 `max` on the DeepSeek adapter; `auto` = server default).
 
-The SDK fixes provider/model/effort at `initialize`, so switching restarts
-the runtime; sessions resume on the new route with their context. The last
-route (provider, model, effort) persists across nvim restarts.
+With wire-plus installed, switching is live (`session/set_model`): instant,
+no runtime restart, running turns finish on the old route and the next turn
+uses the new one; a stock runtime falls back to restart + session resume.
+The last route (provider, model, effort) persists across nvim restarts.
 
 The input pane winbar shows agent status and model on the left; right-aligned
 the reasoning effort, plan-mode state, working directory, and context usage

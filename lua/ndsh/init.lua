@@ -210,6 +210,11 @@ function M.setup(opts)
   require("ndsh.log").setup(state.cfg)
   local log = require("ndsh.log")
   log.info("setup", log.short({ layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model }))
+  -- Conversations created under an earlier setup hold its config table;
+  -- re-point them so route/effort/key changes reach live sessions.
+  for _, conv in ipairs(state.conversations) do
+    conv.cfg = state.cfg
+  end
   -- The stored route applies only when setup() left provider/model at
   -- defaults; explicit configuration always wins over stored selection.
   local explicit = opts.dsh and (opts.dsh.provider ~= nil or opts.dsh.model ~= nil)
@@ -1067,6 +1072,43 @@ function M.connect()
   end)
 end
 
+---Switch provider/model/effort live when the runtime supports it
+---(wire-plus session/set_model), restarting otherwise. cb fires when
+---settled.
+---@param provider string
+---@param model string
+---@param effort string|nil
+---@param cb fun()|nil
+local function switch_route(provider, model, effort, cb)
+  local rt = state.runtime
+  if rt and rt.state == "ready" then
+    rt:set_model(provider, model, effort, function(err)
+      if err then
+        -- Stock runtime: restart fallback.
+        M.restart_session()
+        if cb then
+          cb()
+        end
+        return
+      end
+      -- Live: point every conversation's chrome at the new route now; the
+      -- wire's next request/context confirms it per session.
+      for _, conv in ipairs(state.conversations) do
+        conv.route = { provider = provider, model = model }
+        conv:refresh_chrome()
+      end
+      if cb then
+        cb()
+      end
+    end)
+    return
+  end
+  M.restart_session()
+  if cb then
+    cb()
+  end
+end
+
 ---Model picker (:NDSHModel): candidates are the active route, configured
 ---dsh.models entries, every connected provider's stored model, and one
 ---"other model…" entry per connected provider for switching to any model
@@ -1108,16 +1150,17 @@ function M.select_model()
     state.cfg.dsh.provider = provider
     state.cfg.dsh.model = model
     -- A model picked from discovery may not be declared on the pi-ai route
-    -- yet; add it before the runtime restarts on it.
+    -- yet; add it before the runtime switches to it.
     local routes = require("ndsh.routes")
     if routes.is_route(state.cfg, provider) then
       routes.ensure_model(state.cfg, provider, model)
     end
-    M.restart_session()
-    vim.notify(
-      ("ndsh: switched to %s / %s — sessions resume on the new route"):format(provider, model),
-      vim.log.levels.INFO
-    )
+    switch_route(provider, model, state.cfg.dsh.reasoning_effort, function()
+      vim.notify(
+        ("ndsh: switched to %s / %s — sessions resume on the new route"):format(provider, model),
+        vim.log.levels.INFO
+      )
+    end)
   end
   local opened = false
   local function open_picker()
@@ -1192,14 +1235,12 @@ function M.select_reasoning_effort()
     local effort = choice ~= "auto" and choice or nil
     state.cfg.dsh.reasoning_effort = effort
     credentials.set_current(state.cfg.dsh.provider, state.cfg.dsh.model, state.cfg.store_path, effort)
-    M.restart_session()
-    for _, conv in ipairs(state.conversations) do
-      conv:refresh_chrome()
-    end
-    vim.notify(
-      ("ndsh: reasoning effort %s — sessions resume on the new effort"):format(choice),
-      vim.log.levels.INFO
-    )
+    switch_route(state.cfg.dsh.provider, state.cfg.dsh.model, effort, function()
+      vim.notify(
+        ("ndsh: reasoning effort %s — sessions resume on the new effort"):format(choice),
+        vim.log.levels.INFO
+      )
+    end)
   end
   local ok, pickers = pcall(require, "telescope.pickers")
   if not ok then

@@ -376,6 +376,53 @@ end, 100)
 check("/cwd ~ expands home", home_ok)
 vim.cmd("cd " .. repo_root)
 
+-- 6g. Live model switch over the wire (session/set_model): the winbar
+-- follows the new route and no new runtime boots (no restart fallback).
+local boots_file = store_dir .. "/wire_sessions.boots"
+local boots_before = #vim.fn.readfile(boots_file)
+ndsh.setup({
+  restore = "scratch",
+  store_path = store_dir .. "/credentials.json",
+  dsh = {
+    auto_connect = true,
+    cmd = { "python3", vim.fn.getcwd() .. "/tests/fixtures/fake_dsh.py" },
+    env = { FAKE_DSH_STORE = store_dir .. "/wire_sessions" },
+    models = { { provider = "fake", model = "fake-v2" } },
+  },
+})
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item.model == "fake-v2" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_model()
+local switched = vim.wait(10000, function()
+  return winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+end, 100)
+check("model switches over the wire", switched)
+check("no runtime restart on switch", #vim.fn.readfile(boots_file) == boots_before)
+
+-- 6h. Reasoning effort switches live the same way.
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item == "high" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_reasoning_effort()
+local effort_live = vim.wait(5000, function()
+  return winbar_text(visible_input_win()):find("high", 1, true) ~= nil
+end, 100)
+check("effort switches over the wire", effort_live)
+check("no runtime restart on effort switch", #vim.fn.readfile(boots_file) == boots_before)
+
 -- 6f. One-line tool outputs fold to just their header (the trailing
 -- separator line folds with the output).
 ndsh._on_send("oneline check")
