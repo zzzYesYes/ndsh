@@ -1,15 +1,28 @@
---- Chat message area: a readonly markdown buffer behind an append-only
---- writer API. Projection output and (later) live stream chunks both go
---- through these functions; nothing else edits the buffer.
+--- Chat message area: a readonly markdown buffer behind a writer API.
+--- Projection output and (later) live stream chunks both go through these
+--- functions; nothing else edits the buffer. Text appends at the tail; a
+--- tool result is inserted under its own header, so calls that run in
+--- parallel stay attributed.
 local M = {}
 
 local ICONS = { running = "⠋", ok = "✓", err = "✗" }
+
+---One tool call whose result has not been written yet.
+---@class NdsToolRecord
+---@field id string wire call id
+---@field line integer 0-based header line
+---@field name string
+---@field summary string
+---@field done boolean result received, output not written yet
+---@field output string
 
 ---Per-buffer writer state.
 ---@class NdsChatState
 ---@field empty boolean no content appended yet
 ---@field msg_open boolean a begin_message without end_message
----@field tools table<string, {line: integer, name: string, summary: string}>
+---@field tools table<string, NdsToolRecord>
+---@field replaying boolean|nil replaying history: queue folds, skip UI churn
+---@field pending_folds integer[][]|nil { first, last } 0-based fold ranges
 local states = {}
 
 local function state(buf)
@@ -63,6 +76,15 @@ end
 ---foldmethod=manual; silently skipped when the buffer is not displayed.
 local function fold_range(buf, first, last)
   if last <= first then
+    return
+  end
+  local s = states[buf]
+  if s and s.replaying then
+    -- Replay inserts tool output mid-buffer; creating a fold per insert
+    -- re-renders the whole transcript (and treesitter) thousands of times.
+    -- Queue the final ranges and create them once when replay ends.
+    s.pending_folds = s.pending_folds or {}
+    s.pending_folds[#s.pending_folds + 1] = { first, last }
     return
   end
   local win = find_window(buf)
@@ -170,13 +192,92 @@ function M.tool_begin(buf, id, name, summary)
   local lnum = s.empty and 0 or vim.api.nvim_buf_line_count(buf)
   local label = ("%s %s · %s"):format(ICONS.running, name, summary)
   append_lines(buf, { label })
-  s.tools[id] = { line = lnum, name = name, summary = summary }
+  s.tools[id] = {
+    id = id,
+    line = lnum,
+    name = name,
+    summary = summary,
+    done = false,
+    output = "",
+  }
   highlight_line(buf, lnum, "NDSHToolRunning")
 end
 
----Finish a tool block: update the status line and fold the result output
----under the header. A blank line after the fold always separates the block
----from the next text, even while the fold is closed (same as messages).
+---Insert lines at a 0-based index and keep every still-open tool header's
+---recorded line accurate.
+---@param buf integer
+---@param at integer insertion index (the line currently at `at` moves down)
+---@param lines string[]
+---@param s NdsChatState
+local function insert_at(buf, at, lines, s)
+  with_modifiable(buf, function()
+    vim.api.nvim_buf_set_lines(buf, at, at, false, lines)
+  end)
+  for _, t in pairs(s.tools) do
+    if t.line >= at then
+      t.line = t.line + #lines
+    end
+  end
+end
+
+---Write one finished tool's output under its own header and fold the block.
+---The blank separator always follows the fold, even while closed (same as
+---messages), so a closed block reads as just its header.
+---@param buf integer
+---@param s NdsChatState
+---@param rec NdsToolRecord
+local function render_tool(buf, s, rec)
+  local block = {}
+  if rec.output ~= "" then
+    for _, line in ipairs(vim.split(rec.output, "\n", { plain = true })) do
+      block[#block + 1] = "  │ " .. line
+    end
+  end
+  block[#block + 1] = ""
+  insert_at(buf, rec.line + 1, block, s)
+  if #block > 1 then
+    -- Fold the header WITH the output: a fold must span at least two lines,
+    -- so a one-line result still folds, and the closed fold shows the
+    -- header (foldtext) instead of a truncated output line.
+    fold_range(buf, rec.line, rec.line + #block - 1)
+  end
+end
+
+---Write finished tool blocks in header order. dsh announces every call of a
+---step before any result, so a result can arrive before an earlier sibling
+---has finished: it waits here instead of landing under the wrong header.
+---With `force` (a step or turn boundary), finished blocks are written and
+---unresolved ones are dropped, so one missing result can never stall the
+---rest of the session.
+---@param buf integer
+---@param force boolean|nil
+function M.tool_flush(buf, force)
+  local s = state(buf)
+  while true do
+    local first
+    for _, t in pairs(s.tools) do
+      if not first or t.line < first.line then
+        first = t
+      end
+    end
+    if not first then
+      return
+    end
+    if first.done then
+      s.tools[first.id] = nil
+      render_tool(buf, s, first)
+    elseif force then
+      -- No result arrived for it (interrupted turn or lost event); forget
+      -- the block so later tools are not blocked behind it.
+      s.tools[first.id] = nil
+    else
+      return
+    end
+  end
+end
+
+---Finish a tool block: update its status line now (the header line is still
+---current), then flush whatever block is next in header order.
 ---@param buf integer
 ---@param id string
 ---@param ok boolean
@@ -187,7 +288,8 @@ function M.tool_end(buf, id, ok, output)
   if not rec then
     return
   end
-  s.tools[id] = nil
+  rec.done = true
+  rec.output = output
   local icon = ok and ICONS.ok or ICONS.err
   with_modifiable(buf, function()
     vim.api.nvim_buf_set_lines(buf, rec.line, rec.line + 1, false, {
@@ -195,18 +297,7 @@ function M.tool_end(buf, id, ok, output)
     })
   end)
   highlight_line(buf, rec.line, ok and "NDSHToolOk" or "NDSHToolErr")
-  if output ~= "" then
-    local lines = {}
-    for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
-      lines[#lines + 1] = "  │ " .. line
-    end
-    append_lines(buf, lines)
-    -- Fold the header WITH the output: a fold must span at least two lines,
-    -- so a one-line result still folds, and the closed fold shows the
-    -- header (foldtext) instead of a truncated output line.
-    fold_range(buf, rec.line, rec.line + #lines)
-  end
-  append_lines(buf, { "" })
+  M.tool_flush(buf)
 end
 
 ---Render a reasoning block: dimmed "thinking" header with the content
@@ -248,13 +339,51 @@ end
 ---@param buf integer
 function M.reset(buf)
   local s = state(buf)
+  -- Markdown parsing on every mid-buffer tool insert makes a long-history
+  -- replay quadratic in the UI. begin_replay/end_replay bracket the rebuild.
+  pcall(vim.treesitter.stop, buf)
   with_modifiable(buf, function()
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   end)
   s.empty = true
   s.msg_open = false
   s.tools = {}
+  s.replaying = nil
+  s.pending_folds = nil
   vim.api.nvim_buf_clear_namespace(buf, M._ns, 0, -1)
+end
+
+---Enter history-replay mode: stop markdown parsing and queue folds instead
+---of creating them per insert. Pair with end_replay before refreshing chrome.
+---@param buf integer
+function M.begin_replay(buf)
+  local s = state(buf)
+  s.replaying = true
+  s.pending_folds = {}
+  pcall(vim.treesitter.stop, buf)
+end
+
+---Leave history-replay mode: create the queued folds once and re-enable
+---markdown highlighting only for transcripts small enough that parsing is
+---cheap. Large sessions stay plain text; the writer's extmarks still carry
+---the header/tool/reasoning colors.
+---@param buf integer
+function M.end_replay(buf)
+  local s = state(buf)
+  s.replaying = false
+  local folds = s.pending_folds or {}
+  s.pending_folds = nil
+  local win = find_window(buf)
+  if win and #folds > 0 then
+    vim.api.nvim_win_call(win, function()
+      for _, f in ipairs(folds) do
+        pcall(vim.cmd, ("silent! %d,%dfold"):format(f[1] + 1, f[2] + 1))
+      end
+    end)
+  end
+  if vim.api.nvim_buf_line_count(buf) <= 6000 then
+    pcall(vim.treesitter.start, buf, "markdown")
+  end
 end
 
 ---Restore a persisted transcript into an empty chat buffer (the registry
@@ -266,6 +395,11 @@ function M.restore(buf, lines)
   local s = state(buf)
   if not s.empty then
     return
+  end
+  -- A large persisted transcript is about to be wiped and rebuilt from wire
+  -- history anyway; do not pay for markdown parsing it first.
+  if #lines > 6000 then
+    pcall(vim.treesitter.stop, buf)
   end
   append_lines(buf, lines)
   for i, line in ipairs(lines) do

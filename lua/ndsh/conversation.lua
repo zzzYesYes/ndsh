@@ -371,10 +371,17 @@ function M:apply_op(op)
   elseif op.op == "notice" then
     chat.notice(buf, op.text)
   elseif op.op == "status" then
-    self:set_status(op.text)
+    if self.replaying then
+      -- No spinner timer / winbar churn for every historical status flip.
+      self.status = op.text
+    else
+      self:set_status(op.text)
+    end
   elseif op.op == "mode" then
     self.plan_active = op.active
-    self:refresh_chrome()
+    if not self.replaying then
+      self:refresh_chrome()
+    end
   elseif op.op == "usage" then
     -- The meter tracks the full prompt (cached + uncached), so it grows
     -- with the conversation instead of dropping on a prefix-cache hit.
@@ -391,7 +398,9 @@ function M:apply_op(op)
     if op.output then
       self.tokens.output = self.tokens.output + op.output
     end
-    self:refresh_chrome()
+    if not self.replaying then
+      self:refresh_chrome()
+    end
   elseif op.op == "route" then
     self.route = { provider = op.provider, model = op.model }
     if op.effort_set then
@@ -400,16 +409,42 @@ function M:apply_op(op)
       self.effort = op.effort or "auto"
     end
     self.context.window = op.window or self.context.window
-    self:refresh_chrome()
+    if not self.replaying then
+      self:refresh_chrome()
+    end
   end
 end
+
+---Events that close a tool block region: a new step's assistant message, a
+---new prompt's admitted user message, or the end of the turn. Unprojected
+---events (session-log snapshots, model/selection) can land mid-step, so they
+---must not flush.
+local TOOL_BOUNDARY = {
+  ["assistant/message"] = true,
+  ["user/message"] = true,
+  ["turn/end"] = true,
+}
 
 ---Feed one session event through projection and apply the resulting ops.
 ---@param event table
 ---@param replay boolean|nil true when rebuilding from wire history
 function M:apply_event(event, replay)
-  for _, op in ipairs(projection.project(event, replay)) do
+  self.replaying = replay or nil
+  local ops = projection.project(event, replay)
+  if TOOL_BOUNDARY[event.type] then
+    -- Flush tool output still buffered behind an unresolved sibling, and
+    -- forget unresolved blocks. Without this, one missing result (an
+    -- interrupted turn) would stall every later tool block.
+    chat.tool_flush(self.chat_buf, true)
+  end
+  for _, op in ipairs(ops) do
     self:apply_op(op)
+  end
+  if replay then
+    -- Replay is one synchronous batch; scroll and chrome refresh once at the
+    -- end (see the resume callback), not after every historical event.
+    self.replaying = nil
+    return
   end
   if self:is_open() then
     -- Keep the transcript pinned to the newest content while events arrive.

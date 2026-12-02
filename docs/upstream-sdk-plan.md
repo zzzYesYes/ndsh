@@ -17,7 +17,7 @@ a harness change, with the reason.
 - `session/cancel` — interrupt the active turn.
 - `session/grant-writable-root` — write access after `/cwd`.
 - Route changes mark a new request series so the leading system prompt's
-  `{{model}}` line is re-baselined (v0.5.2).
+  `{{model}}` line is re-baselined (v0.5.3).
 
 ## Remaining
 

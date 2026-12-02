@@ -37,6 +37,21 @@ Window management:
   <C-w>> etc.    Native resizing works on the panel windows
 
 ==============================================================================
+PLAN REVIEW                                                  *ndsh-plan-review*
+
+When the agent submits a plan with `exit_plan_mode`, the plan opens in a
+read-only markdown window on top of the panel: wrapped, syntax highlighted
+(treesitter markdown when installed), and scrolled with normal motions.
+The window title carries the question and the winbar lists the decision
+keys.
+
+  a / <CR>       Approve the plan (the intent's named approve option)
+  1 .. 9         Pick that numbered option
+  c              Type feedback instead of a fixed option
+  q / <Esc>      Dismiss the review (plan mode stays active)
+  :q / <C-w>c    Closing the window also dismisses it
+
+==============================================================================
 SLASH COMMANDS                                                *ndsh-slash*
 
 Slash input is highlighted live while typing and completes with <C-x><C-u>.

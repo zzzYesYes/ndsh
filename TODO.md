@@ -17,7 +17,7 @@ in `docs/features.md`; wire-level gaps and their rationale live in
 - Model picker uses each connected provider's live catalog (60s cache);
   route/stored models are fallbacks only when the scan fails.
 - Route changes re-baseline the leading system prompt's model name
-  (wire-plus v0.5.2); setup loads every stored provider key and can no longer
+  (wire-plus v0.5.3); setup loads every stored provider key and can no longer
   wipe the managed route block.
 - Plan mode reconciles from the session log on resume; J/K header navigation,
   blank separation after tool/thinking blocks, one-line tool folds.
@@ -52,6 +52,66 @@ in `docs/features.md`; wire-level gaps and their rationale live in
 7. **dsh upgrade** — current runtime is 0.2.2-rc.5. Re-evaluate 0.2.3 when a
    usable rc lands; re-verify the wire-plus patch and the action-card/fence
    rendering after the bump.
+
+## Perf: resume replay (fix in tree, verify + decide highlighting)
+
+- **History replay pinned the cursor after every event.** Resuming
+  `ndsh-6-5537` spent **91 s** between the last `session/history` response
+  and the following `session/working-directory/set` (log 16:36:07 → 16:37:38;
+  ~1.4k events, ~4 MB, 17.5k transcript lines). Measured: replaying 300
+  events through the real writer took **6.0 s** with the per-event
+  `nvim_win_set_cursor` and **0.10 s** without it; with treesitter attached
+  and a change pending, one `nvim_win_set_cursor` costs **17–66 ms** (vs
+  0.01 ms for `vim.fn.cursor()`), so the pin dominated. The tree now brackets
+  replay with `chat.begin_replay`/`end_replay` (treesitter suspended, folds
+  queued), skips the pin and chrome in `apply_event`, and scrolls once at the
+  end; replaying the full 1.4k events through the new writer measures
+  **25 ms** with 369 folds. Verify on the next restart.
+- **Open: large transcripts lose markdown highlighting.** `end_replay` and
+  `restore` leave treesitter off above 6000 lines, so a 17.5k-line session
+  comes back plain (header/tool extmarks only) and live output stays plain
+  for the rest of the process. A forced full parse of that transcript
+  measures ~520 ms, so the cutoff saves ~0.5 s at a visible formatting cost;
+  consider restarting treesitter after the replay (possibly deferred) and
+  after `restore`, since stock runtimes never rebuild the transcript.
+
+## QoL backlog (investigated, not scheduled)
+
+1. **Input stalls while output lands** — not a race: Neovim's main loop is
+   single-threaded, and every wire frame is decoded, logged, projected and
+   written into the chat buffer inline in the job callback, so keystrokes
+   wait for that work. Costs that stack: `log.short` runs `vim.inspect` on
+   the whole frame before truncating it to 200 chars, and callers evaluate it
+   eagerly (even when debug logging is off), so every event pays to inspect
+   full tool results; at debug level every line is also written and flushed;
+   large payloads go into one `nvim_buf_set_lines` and the markdown
+   highlighter reparses/redraws synchronously; `apply_event` also re-pins the
+   cursor and redraws after every event whenever the panel is open, even
+   unfocused.
+   Fix direction: bound `log.short` (inspect with a depth/size cap, buffered
+   writes) and move rendering off the frame path — queue events, drain them on
+   a scheduled tick with a time budget, and append large blocks in chunks so
+   input can interleave.
+2. **Auto-follow drags you out of history** — `apply_event` pins the chat
+   cursor to the last line after every event whenever the conversation is
+   open, with no follow-mode state, so reading history is impossible while a
+   turn runs. Fix direction: follow only while the cursor is at the bottom
+   (or the user explicitly returns with `G`); stop following when it moves
+   up; re-arm on returning to the bottom or re-entering the chat window, and
+   surface pending output in the winbar (e.g. "↓ new"). Cover with a smoke
+   test: apply events while the cursor is at the top and assert the view stays
+   put.
+3. **Queued prompts are echoed too early** — sending while a turn runs works:
+   dsh queues the prompt as a follow-up turn (`agent.followup`), but `_on_send`
+   renders the user block immediately. The running turn's remaining output
+   then lands below it, so the queued prompt visually rolls up ahead of
+   output produced before it was admitted, and a cancelled turn discards the
+   queued follow-up while its echo stays behind. Fix direction: mark the
+   prompt pending and render it only when the wire `user/message` (source kind
+   "user") arrives — the live/projection split that currently hides that
+   event must flip together — or keep the local echo as a distinct "queued"
+   block with an indicator, and retire it when the queue is discarded
+   (abort/runtime stop).
 
 ## Not planned
 

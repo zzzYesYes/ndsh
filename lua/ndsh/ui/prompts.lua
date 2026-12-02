@@ -162,6 +162,12 @@ end
 ---@param prefix string prompt prefix (session attribution)
 ---@param done fun(answer: table|nil) nil when dismissed
 local function ask_one(q, prefix, done)
+  -- A plan review is a markdown document, not a menu item: give it a real
+  -- buffer instead of pasting it into a select prompt.
+  if type(q.intent) == "table" and q.intent.kind == "plan-review" and type(q.detail) == "string" then
+    require("ndsh.ui.plan").review(q, prefix, done)
+    return
+  end
   local prompt = prefix .. (q.header and (q.header .. " — ") or "") .. (q.question or "")
   if q.detail then
     prompt = prompt .. "\n" .. q.detail

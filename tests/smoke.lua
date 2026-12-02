@@ -389,6 +389,190 @@ check("K reaches the first block", cursor_line() == 1)
 press("K")
 check("K stops at the first block (no wrap)", cursor_line() == 1)
 
+-- 3d. Tool calls that run in parallel: every call of a step is announced
+-- before any result, and results can arrive out of order. Each output must
+-- be inserted under its own header, and a missing sibling must not strand a
+-- finished block for the rest of the session.
+local function buffer_text()
+  return table.concat(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false), "\n")
+end
+local function line_of(needle)
+  for lnum, line in ipairs(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false)) do
+    if line:find(needle, 1, true) then
+      return lnum
+    end
+  end
+  return nil
+end
+local function apply(ev)
+  ndsh._apply_event(ev)
+end
+local function tool_call(id, path)
+  apply({
+    type = "tool/call",
+    data = { callId = id, name = "read", arguments = '{"file_path": "' .. path .. '"}' },
+  })
+end
+local function tool_result(id, text)
+  apply({
+    type = "tool/result",
+    data = {
+      message = {
+        toolCallId = id,
+        content = { { type = "text", text = text } },
+        isError = false,
+      },
+    },
+  })
+end
+local function fold_start(lnum)
+  if not lnum then
+    return nil
+  end
+  return vim.api.nvim_win_call(vim.fn.bufwinid(chat_buf), function()
+    return vim.fn.foldclosed(lnum)
+  end)
+end
+
+tool_call("p1", "PAR-A")
+tool_call("p2", "PAR-B")
+tool_result("p2", "out B")
+check("out-of-order result waits for its earlier sibling", buffer_text():find("out B", 1, true) == nil)
+tool_result("p1", "out A")
+local ha, hb = line_of("PAR-A"), line_of("PAR-B")
+local oa, ob = line_of("out A"), line_of("out B")
+check("parallel headers render in call order", ha ~= nil and hb ~= nil and ha < hb)
+check("first parallel output sits under its header", ha ~= nil and oa == ha + 1)
+check("second parallel header follows the first block", ha ~= nil and hb == ha + 3)
+check("second parallel output sits under its header", hb ~= nil and ob == hb + 1)
+check(
+  "parallel blocks fold from their own headers",
+  ha ~= nil and hb ~= nil and fold_start(oa) == ha and fold_start(ob) == hb
+)
+
+-- A result with no sibling result: the step boundary (next assistant
+-- message) flushes it and forgets the unresolved call.
+tool_call("p3", "PAR-C")
+tool_call("p4", "PAR-D")
+tool_result("p4", "out D")
+check("finished sibling stays buffered while its earlier call is open", buffer_text():find("out D", 1, true) == nil)
+apply({ type = "assistant/message", data = { message = { content = { { type = "text", text = "after stale" } } } } })
+local hd, od = line_of("PAR-D"), line_of("out D")
+check("boundary flush writes the finished sibling", hd ~= nil and od == hd + 1)
+tool_call("p5", "PAR-E")
+tool_result("p5", "out E")
+local he, oe = line_of("PAR-E"), line_of("out E")
+check("tool blocks keep rendering after an unresolved sibling", he ~= nil and oe == he + 1)
+
+-- 3e. Plan review: a plan-review question renders the plan markdown in its
+-- own read-only window (instead of pasting the document into a select
+-- prompt), and both a decision key and closing the window settle it.
+local prompts = require("ndsh.ui.prompts")
+local function open_review()
+  local answer
+  prompts.user_question({
+    questions = {
+      {
+        id = "plan-review",
+        header = "Plan",
+        question = "Approve this plan?",
+        detail = "# Plan\n\n- first step\n- second step",
+        options = { { label = "Approve plan" }, { label = "Keep planning" } },
+        intent = { kind = "plan-review", approve = "Approve plan" },
+      },
+    },
+  }, function(result)
+    answer = result
+  end, "review")
+  local buf
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(b):find("ndsh://plan/", 1, true) then
+      buf = b
+      break
+    end
+  end
+  return buf, function()
+    return answer
+  end
+end
+
+local review_buf, review_answer = open_review()
+check("plan review opens its own buffer", review_buf ~= nil)
+if review_buf then
+  check(
+    "plan review renders markdown read-only",
+    vim.api.nvim_get_option_value("filetype", { buf = review_buf }) == "markdown"
+      and not vim.api.nvim_get_option_value("modifiable", { buf = review_buf })
+      and table.concat(vim.api.nvim_buf_get_lines(review_buf, 0, -1, false), "\n"):find("# Plan", 1, true) ~= nil
+  )
+  local approve = vim.api.nvim_buf_call(review_buf, function()
+    return vim.fn.maparg("a", "n", false, true)
+  end)
+  check("plan review binds the approve key", type(approve) == "table" and approve.callback ~= nil)
+  if type(approve) == "table" and approve.callback then
+    approve.callback()
+  end
+  vim.wait(500, function()
+    return review_answer() ~= nil
+  end)
+  local answer = review_answer()
+  check(
+    "approve answers with the named option",
+    answer ~= nil
+      and answer.answers ~= nil
+      and answer.answers[1].selected[1] == "Approve plan"
+  )
+  check(
+    "plan review window closes on approve",
+    not vim.api.nvim_buf_is_valid(review_buf) or vim.fn.bufwinid(review_buf) == -1
+  )
+end
+
+local closed_buf, closed_answer = open_review()
+check("plan review reopens for another decision", closed_buf ~= nil)
+if closed_buf then
+  local win = vim.fn.bufwinid(closed_buf)
+  check(
+    "plan review is a floating window",
+    win ~= -1 and vim.api.nvim_win_get_config(win).relative ~= ""
+  )
+  if win ~= -1 then
+    vim.api.nvim_win_close(win, true)
+  end
+  vim.wait(500, function()
+    return closed_answer() ~= nil
+  end)
+  local answer = closed_answer()
+  check("closing the review window dismisses it", answer ~= nil and answer.cancelled == true)
+end
+
+local feedback_buf, feedback_answer = open_review()
+check("plan review opens for typed feedback", feedback_buf ~= nil)
+if feedback_buf then
+  local feedback = vim.api.nvim_buf_call(feedback_buf, function()
+    return vim.fn.maparg("c", "n", false, true)
+  end)
+  local old_input = vim.ui.input
+  vim.ui.input = function(_, cb)
+    cb("please add more tests")
+  end
+  if type(feedback) == "table" and feedback.callback then
+    feedback.callback()
+  end
+  vim.ui.input = old_input
+  vim.wait(500, function()
+    return feedback_answer() ~= nil
+  end)
+  local answer = feedback_answer()
+  check(
+    "feedback answers with custom text",
+    answer ~= nil
+      and answer.answers ~= nil
+      and answer.answers[1].custom == "please add more tests"
+      and #answer.answers[1].selected == 0
+  )
+end
+
 -- 4. Close in takeover mode with restore="scratch" leaves an empty window.
 ndsh.close()
 wins = vim.api.nvim_tabpage_list_wins(0)

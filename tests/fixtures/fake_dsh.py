@@ -144,7 +144,34 @@ def run_query(msg, explicit_route=None):
     })
 
     outcome = None
-    if "approve" in text:
+    if "parallel" in text:
+        # Two calls admitted in one step before either finishes, then results
+        # in reverse order: the worst case for output attribution.
+        event(session_id, "tool/call", {
+            "turn": 1, "step": 1, "callId": "p-1", "name": "read",
+            "arguments": '{"file_path": "PARALLEL-A.md"}',
+        })
+        event(session_id, "tool/call", {
+            "turn": 1, "step": 1, "callId": "p-2", "name": "read",
+            "arguments": '{"file_path": "PARALLEL-B.md"}',
+        })
+        event(session_id, "tool/result", {
+            "turn": 1, "step": 1,
+            "message": {
+                "toolCallId": "p-2",
+                "content": text_block("parallel output B"),
+                "isError": False,
+            },
+        })
+        event(session_id, "tool/result", {
+            "turn": 1, "step": 1,
+            "message": {
+                "toolCallId": "p-1",
+                "content": text_block("parallel output A"),
+                "isError": False,
+            },
+        })
+    elif "approve" in text:
         # Real runtime order: the tool/call event lands when the call is
         # admitted, before the approval gates its execution.
         event(session_id, "tool/call", {
@@ -231,7 +258,7 @@ def main():
                 "result": {
                     "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
                     "ndshWirePlus": {
-                        "version": "0.5.2",
+                        "version": "0.5.3",
                         "features": [
                             "session/cancel", "session/history",
                             "session/grant-writable-root", "session/set_model",

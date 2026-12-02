@@ -5,7 +5,7 @@
 local M = {}
 
 --- wire-plus package version to install (git tag).
-local VERSION = "0.5.2"
+local VERSION = "0.5.3"
 local SPEC = ("github:zzzYesYes/dsh-wire-plus#v%s"):format(VERSION)
 
 local MARK_BEGIN = "# ndsh:wire-plus begin"

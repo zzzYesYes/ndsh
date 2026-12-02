@@ -403,9 +403,14 @@ local function resume_conversation(conv, after)
     -- file copy stays as the fallback for stock runtimes.
     local function rebuild()
       state.runtime:history(conv.id, function(events)
+        local chat = require("ndsh.ui.chat")
         if events then
           if #events > 0 then
-            require("ndsh.ui.chat").reset(conv.chat_buf)
+            chat.reset(conv.chat_buf)
+            -- Long histories insert tool output mid-buffer; markdown parsing
+            -- and per-insert folds turn that into a UI freeze. Replay with
+            -- both suspended, then create folds/highlighting once.
+            chat.begin_replay(conv.chat_buf)
           end
           -- The wire log is authoritative for plan mode: every transition
           -- logs plan/mode, so no event means build mode. Never trust a
@@ -414,10 +419,18 @@ local function resume_conversation(conv, after)
           for _, e in ipairs(events) do
             conv:apply_event(e, true)
           end
+          if #events > 0 then
+            chat.end_replay(conv.chat_buf)
+          end
         end
         conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
         persist_save()
         conv:refresh_chrome()
+        -- One scroll for the whole rebuild, after the replay and notice.
+        if conv:is_open() then
+          local n = vim.api.nvim_buf_line_count(conv.chat_buf)
+          vim.api.nvim_win_set_cursor(conv.chat_win, { n, 0 })
+        end
         -- Re-assert the recorded working directory (e.g. after /cwd) and its
         -- sandbox write grant (grants are runtime-only per the sandbox
         -- contract, so they must be re-registered after every resume).

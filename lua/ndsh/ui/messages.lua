@@ -26,8 +26,9 @@ local function is_boundary(line)
 end
 
 ---Scan a transcript buffer into picker entries, newest first. The buffer is
----append-only and written solely by ndsh.ui.chat, so its headers are a
----reliable block structure; no write-path bookkeeping is needed.
+---written solely by ndsh.ui.chat (text appends at the tail, tool output is
+---inserted under its own header), so its headers are a reliable block
+---structure; no write-path bookkeeping is needed.
 ---@param buf integer
 ---@return table[] entries { kind, icon, hl, lnum (1-based), text, ordinal }
 function M.scan(buf)

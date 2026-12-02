@@ -517,6 +517,59 @@ check(
 )
 check("blank separates the one-line tool block", one_end ~= nil and line_at(one_end + 1) == "")
 
+-- 6g. Parallel tool calls: both headers land before either result, and the
+-- results arrive out of order. Each output must stay under its own header
+-- and fold with it, never under the sibling's.
+ndsh._on_send("parallel check")
+local parallel_done = vim.wait(10000, function()
+  return chat_text():find("FAKE%-OUTRO: parallel check") ~= nil
+end, 100)
+check("parallel turn rendered", parallel_done)
+
+local para_a, para_b, para_out_a, para_out_b
+for lnum, line in ipairs(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false)) do
+  if line:find("PARALLEL-A.md", 1, true) then
+    para_a = lnum
+  elseif line:find("PARALLEL-B.md", 1, true) then
+    para_b = lnum
+  elseif line:find("parallel output A", 1, true) then
+    para_out_a = lnum
+  elseif line:find("parallel output B", 1, true) then
+    para_out_b = lnum
+  end
+end
+check(
+  "both parallel headers rendered in call order",
+  para_a ~= nil and para_b ~= nil and para_a < para_b
+)
+check("first parallel output sits under its header", para_a ~= nil and para_out_a == para_a + 1)
+check(
+  "second parallel header follows the first block's blank",
+  para_a ~= nil and para_b == para_a + 3
+)
+check("second parallel output sits under its header", para_b ~= nil and para_out_b == para_b + 1)
+local pa_start, pa_end
+if para_out_a then
+  pa_start, pa_end = fold_bounds(para_out_a)
+end
+check(
+  "first parallel block folds from its header through its output",
+  para_a ~= nil and para_out_a ~= nil and pa_start == para_a and pa_end == para_out_a
+)
+local pb_start, pb_end
+if para_out_b then
+  pb_start, pb_end = fold_bounds(para_out_b)
+end
+check(
+  "second parallel block folds from its header through its output",
+  para_b ~= nil and para_out_b ~= nil and pb_start == para_b and pb_end == para_out_b
+)
+check(
+  "parallel blocks stay separate",
+  pa_end ~= nil and pb_start ~= nil and pb_start > pa_end
+)
+check("blank separates the second parallel block", pb_end ~= nil and line_at(pb_end + 1) == "")
+
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.
 ndsh._on_send("/new named-test")
