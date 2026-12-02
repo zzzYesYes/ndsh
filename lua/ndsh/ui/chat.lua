@@ -174,7 +174,9 @@ function M.tool_begin(buf, id, name, summary)
   highlight_line(buf, lnum, "NDSHToolRunning")
 end
 
----Finish a tool block: update the status line and fold the result output.
+---Finish a tool block: update the status line and fold the result output
+---under the header. A blank line after the fold always separates the block
+---from the next text, even while the fold is closed (same as messages).
 ---@param buf integer
 ---@param id string
 ---@param ok boolean
@@ -193,19 +195,18 @@ function M.tool_end(buf, id, ok, output)
     })
   end)
   highlight_line(buf, rec.line, ok and "NDSHToolOk" or "NDSHToolErr")
-  if output == "" then
-    return
+  if output ~= "" then
+    local lines = {}
+    for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
+      lines[#lines + 1] = "  │ " .. line
+    end
+    append_lines(buf, lines)
+    -- Fold the header WITH the output: a fold must span at least two lines,
+    -- so a one-line result still folds, and the closed fold shows the
+    -- header (foldtext) instead of a truncated output line.
+    fold_range(buf, rec.line, rec.line + #lines)
   end
-  local first = vim.api.nvim_buf_line_count(buf)
-  local lines = {}
-  for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
-    lines[#lines + 1] = "  │ " .. line
-  end
-  lines[#lines + 1] = ""
-  append_lines(buf, lines)
-  -- The trailing separator line folds with the output, so even a one-line
-  -- result collapses to just its tool header (same rule as reasoning).
-  fold_range(buf, first, first + #lines - 1)
+  append_lines(buf, { "" })
 end
 
 ---Render a reasoning block: dimmed "thinking" header with the content
@@ -219,14 +220,16 @@ function M.reasoning(buf, text)
   highlight_line(buf, header_lnum, "NDSHThinking")
   local first = vim.api.nvim_buf_line_count(buf)
   local lines = vim.split(text, "\n", { plain = true })
-  lines[#lines + 1] = ""
   append_lines(buf, lines)
-  for lnum = first, first + #lines - 2 do
+  for lnum = first, first + #lines - 1 do
     highlight_line(buf, lnum, "NDSHThinking")
   end
-  -- The trailing separator line folds with the content so even a
-  -- single-line reasoning collapses to just its header.
-  fold_range(buf, first, first + #lines - 1)
+  -- Fold the header WITH the content: a fold must span at least two lines,
+  -- so single-line reasoning still folds, and the closed fold shows the
+  -- header (foldtext). The blank after the fold separates it from the next
+  -- block even while closed.
+  fold_range(buf, header_lnum, first + #lines - 1)
+  append_lines(buf, { "" })
 end
 
 ---Render a dim one-line notice in the transcript (e.g. "session resumed").

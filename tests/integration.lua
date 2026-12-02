@@ -99,6 +99,29 @@ local function chat_text()
   return table.concat(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false), "\n")
 end
 
+---1-based fold start/end for the closed fold containing lnum, or nil.
+local function fold_bounds(lnum)
+  local win = vim.fn.bufwinid(chat_buf)
+  if win == -1 then
+    return nil
+  end
+  local start = vim.api.nvim_win_call(win, function()
+    return vim.fn.foldclosed(lnum)
+  end)
+  if start == -1 then
+    return nil
+  end
+  local last = vim.api.nvim_win_call(win, function()
+    return vim.fn.foldclosedend(lnum)
+  end)
+  return start, last
+end
+
+---1-based transcript line text.
+local function line_at(lnum)
+  return vim.api.nvim_buf_get_lines(chat_buf, lnum - 1, lnum, false)[1] or ""
+end
+
 -- 1. Ordinary prompt: scripted events render end to end.
 ndsh._on_send("integration hello")
 local rendered = vim.wait(10000, function()
@@ -121,6 +144,36 @@ local reasoning_folded = vim.api.nvim_win_call(vim.fn.bufwinid(chat_buf), functi
   return false
 end)
 check("reasoning content folded closed", reasoning_folded)
+
+-- The fold covers the header (so a closed block reads as just the header),
+-- and a blank line after the fold separates it from the next block even
+-- while closed -- same spacing as user/assistant messages.
+local reason_lnum
+for lnum, line in ipairs(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false)) do
+  if line:find("thinking about the right tool", 1, true) then
+    reason_lnum = lnum
+  end
+end
+local reason_start, reason_end = fold_bounds(reason_lnum)
+check(
+  "reasoning fold starts at its header",
+  reason_start ~= nil and line_at(reason_start) == "∴ thinking"
+)
+check("blank separates the reasoning block", reason_end ~= nil and line_at(reason_end + 1) == "")
+
+local tool_out_lnum
+for lnum, line in ipairs(vim.api.nvim_buf_get_lines(chat_buf, 0, -1, false)) do
+  if line:find("  │ fake output line 1", 1, true) then
+    tool_out_lnum = lnum
+    break
+  end
+end
+local tool_start, tool_end = fold_bounds(tool_out_lnum)
+check(
+  "tool fold starts at its header",
+  tool_start ~= nil and line_at(tool_start):find("✓ bash", 1, true) == 1
+)
+check("blank separates the tool block", tool_end ~= nil and line_at(tool_end + 1) == "")
 
 -- Chrome: everything except the session name lives on the chat (input)
 -- pane winbar — model left, cwd and context usage right. The message pane
@@ -454,6 +507,15 @@ check(
       return vim.fn.foldclosed(one_lnum) ~= -1
     end)
 )
+local one_start, one_end
+if one_lnum then
+  one_start, one_end = fold_bounds(one_lnum)
+end
+check(
+  "one-line tool fold starts at its header",
+  one_start ~= nil and line_at(one_start):find("✓ bash", 1, true) == 1
+)
+check("blank separates the one-line tool block", one_end ~= nil and line_at(one_end + 1) == "")
 
 -- 6d. /new creates a named session locally without touching the wire, and
 -- the session stays provisional (unpersisted) until its first message.

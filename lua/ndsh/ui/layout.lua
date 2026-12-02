@@ -47,6 +47,9 @@ local function set_chat_win_options(win)
     cursorline = false,
     foldmethod = "manual",
     foldenable = true,
+    -- Collapsed thinking/tool blocks show just their header. Manual folds
+    -- start on the header line, so the default "..." line count is noise.
+    foldtext = "getline(v:foldstart)",
     conceallevel = 2,
     winfixwidth = false,
   }

@@ -56,7 +56,7 @@ mode, and the context meter; the file copy stays as the instant path
 | Action | Key / command |
 |---|---|
 | Scan messages | `messages` key, `:NDSHMessages`, `s` in the message pane — telescope picker, fuzzy on full text, live preview |
-| Next / previous block | `J` / `K` in the message pane — tool outputs unfold; one way, no wrap |
+| Next / previous block | `J` / `K` in the message pane — lands on block headers, folds stay closed; one way, no wrap |
 | Folds | `<Tab>` / `za` toggle, `zR` / `zM` open/close all |
 | Search | `/` (native) |
 
