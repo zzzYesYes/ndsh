@@ -24,6 +24,9 @@ local ndsh = require("ndsh")
 -- Isolate the test from the user's real data dir: without store_path,
 -- setup() restores persisted sessions and the checks below would see them.
 local store_path = vim.fn.tempname() .. ".json"
+-- Sandbox the dsh profile too: ndsh.setup repairs the managed route block
+-- in $DSH_HOME, and a test must never touch the real ~/.dsh.
+vim.env.DSH_HOME = vim.fn.fnamemodify(store_path, ":h") .. "/dsh"
 
 -- No dsh runtime exists in the test environment, so opening the panel
 -- triggers the managed-bootstrap offer; decline it without blocking.

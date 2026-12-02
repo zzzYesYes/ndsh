@@ -58,6 +58,27 @@ function M.env_for(provider, path)
   return entry and entry.env or {}
 end
 
+---Environment dict for every stored provider. A runtime can switch
+---individual sessions between providers, so the process needs every key it
+---might use, not just the initialize route's. Provider env var names are
+---distinct (the two Moonshot routes intentionally share MOONSHOT_API_KEY);
+---callers can overlay the current provider's entry when a name collides.
+---@param path string|nil
+---@return table<string, string>
+function M.env_all(path)
+  local env = {}
+  for provider, entry in pairs(M.load(path)) do
+    if provider ~= "_current" and type(entry) == "table" and type(entry.env) == "table" then
+      for name, value in pairs(entry.env) do
+        if type(name) == "string" and type(value) == "string" then
+          env[name] = value
+        end
+      end
+    end
+  end
+  return env
+end
+
 ---The last explicitly selected route, or nil. Stored under a reserved key
 ---separate from credential entries.
 ---@param path string|nil

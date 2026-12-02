@@ -299,6 +299,12 @@ do
     "credentials env_for",
     credentials.env_for("anthropic", path).ANTHROPIC_API_KEY == "sk-ant" and next(credentials.env_for("unknown", path)) == nil
   )
+  local all_env = credentials.env_all(path)
+  check(
+    "credentials env_all merges every provider",
+    all_env.DEEPSEEK_API_KEY == "sk-test" and all_env.ANTHROPIC_API_KEY == "sk-ant"
+  )
+  check("credentials env_all skips the reserved route key", all_env._current == nil)
   local perms = vim.fn.getfperm(path)
   check("credentials file is owner-only", perms == "rw-------")
 

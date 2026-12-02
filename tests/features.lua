@@ -13,6 +13,8 @@ end
 
 local store_dir = vim.fn.tempname()
 local store_path = store_dir .. "/credentials.json"
+-- Sandbox the dsh profile too: routes.sync repairs $DSH_HOME's patch layer.
+vim.env.DSH_HOME = store_dir .. "/dsh"
 
 -- Stub vim.ui: queued select picks and input answers.
 local select_pick = 1
@@ -195,7 +197,7 @@ catalog.fetch = function(provider, _, cb)
     cb(nil, nil)
   end
 end
-vim.env.DSH_HOME = store_dir
+vim.env.DSH_HOME = store_dir .. "/dsh"
 local picks = { 2, 2 } -- provider: moonshotai; then kimi-k3 (not the seed default)
 vim.ui.select = function(items, _, on_choice)
   local i = table.remove(picks, 1)
@@ -205,7 +207,7 @@ input_answers = { "sk-kimi" }
 ndsh.connect()
 local route_list = require("ndsh.routes").list(require("ndsh.config").resolve({ store_path = store_path }))
 check("connect stores the pi-ai route", route_list.moonshotai ~= nil)
-local patch = table.concat(vim.fn.readfile(store_dir .. "/profiles/sdk/cordis.patch.yml"), "\n")
+local patch = table.concat(vim.fn.readfile(vim.env.DSH_HOME .. "/profiles/sdk/cordis.patch.yml"), "\n")
 check(
   "route lands in the profile patch",
   patch:find("ndsh:managed%-routes") ~= nil and patch:find("moonshotai", 1, true) ~= nil

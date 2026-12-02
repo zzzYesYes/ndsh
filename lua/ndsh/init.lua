@@ -223,7 +223,6 @@ function M.setup(opts)
   state.cfg = config.resolve(opts)
   require("ndsh.log").setup(state.cfg)
   local log = require("ndsh.log")
-  log.info("setup", log.short({ layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model }))
   -- Conversations created under an earlier setup hold its config table;
   -- re-point them so route/effort/key changes reach live sessions.
   for _, conv in ipairs(state.conversations) do
@@ -240,6 +239,9 @@ function M.setup(opts)
       state.cfg.dsh.reasoning_effort = current.reasoning_effort
     end
   end
+  -- Log the EFFECTIVE route (after the stored selection), not just the
+  -- config default.
+  log.info("setup", log.short({ layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model }))
   -- Restore persisted conversations as detached entries (once per process).
   if state.cfg.persist_sessions and not state.restored then
     state.restored = true

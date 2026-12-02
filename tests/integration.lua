@@ -53,6 +53,9 @@ local ndsh = require("ndsh")
 -- Seed a persisted session from a previous "process".
 local store_dir = vim.fn.tempname()
 vim.fn.mkdir(store_dir, "p")
+-- Sandbox the dsh profile too: ndsh.setup repairs the managed route block
+-- in $DSH_HOME, and a test must never touch the real ~/.dsh.
+vim.env.DSH_HOME = store_dir .. "/dsh"
 vim.fn.writefile(
   { vim.json.encode({
     sessions = { { id = "persisted-1", name = "old chat", created = 1000, last_active = 1000, plan_active = true } },

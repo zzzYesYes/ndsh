@@ -130,6 +130,13 @@ end
 ---@return boolean changed
 local function sync(cfg)
   local path = patch_path()
+  -- A missing route store means "ndsh never managed routes here" (a test
+  -- with a temp store_path, or a fresh install) -- NOT "remove every
+  -- managed route". Only rewrite the profile when the store exists, so a
+  -- sandboxed setup can never strip the user's real route block.
+  if vim.fn.filereadable(store_dir(cfg) .. "/routes.json") ~= 1 then
+    return false
+  end
   local routes = M.list(cfg)
   local lines = vim.fn.filereadable(path) == 1 and vim.fn.readfile(path) or {}
   -- Drop the previous managed block (inclusive markers).

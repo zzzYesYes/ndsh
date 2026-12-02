@@ -132,9 +132,14 @@ function M:start()
   local gen = self.gen
   self.caps = nil
   set_state(self, "starting")
-  -- Stored credentials for the active provider ride the process
-  -- environment; static dsh.env entries merge underneath them.
-  local env = vim.tbl_extend("force", self.cfg.dsh.env or {}, require("ndsh.credentials").env_for(self.cfg.dsh.provider, self.cfg.store_path))
+  -- Every stored provider key rides the process environment: per-session
+  -- switching can move a session to another provider after initialize, and
+  -- dsh's adapters read their key from the process. Static dsh.env entries
+  -- merge underneath, and the initialize provider's own entry wins any
+  -- shared variable name.
+  local credentials = require("ndsh.credentials")
+  local env = vim.tbl_extend("force", self.cfg.dsh.env or {}, credentials.env_all(self.cfg.store_path))
+  env = vim.tbl_extend("force", env, credentials.env_for(self.cfg.dsh.provider, self.cfg.store_path))
   local ok, job_or_err = pcall(Job.spawn, cmd, {
     env = next(env) and env or nil,
     on_frame = function(line)

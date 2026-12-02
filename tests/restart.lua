@@ -26,7 +26,7 @@ local function run_child(phase)
     "-l",
     child,
     phase,
-  }, { env = { XDG_DATA_HOME = sandbox }, text = true }):wait(60000)
+  }, { env = { XDG_DATA_HOME = sandbox, DSH_HOME = sandbox .. "/dsh" }, text = true }):wait(60000)
 end
 
 local create = run_child("create")
