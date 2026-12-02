@@ -1214,6 +1214,12 @@ local function switch_runtime_effort(effort, cb)
   if not (rt and rt.state == "ready"
       and rt:supports("session/set_default_model")
       and rt:supports("session/set_model#session")) then
+    if rt and rt.state == "ready" then
+      vim.notify(
+        "ndsh: wire-plus v0.5.1 not loaded — effort switch applies runtime-wide (restart to preserve session models)",
+        vim.log.levels.WARN
+      )
+    end
     return switch_runtime_route(provider, model, effort, cb)
   end
   rt:set_default_model(provider, model, effort, function(err)
