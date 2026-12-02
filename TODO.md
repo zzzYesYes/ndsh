@@ -131,6 +131,25 @@ in `docs/features.md`; wire-level gaps and their rationale live in
    binary, no data is lost anymore, and the current cost is one garbage line
    plus its tokens.
 
+## Perf: live rendering of long transcripts (suspected)
+
+1. **Nvim itself may struggle to render a very long chat buffer.** This session
+   reached ~15k lines / ~900 KB of transcript, and the suspicion is that the
+   cost sits in nvim's rendering path rather than on the wire: syntax
+   highlighting over the buffer, extmarks (headers, tool folds, approval
+   cards), fold/sign recomputation, and full redraws after every append, all
+   scaling with line count. Known data point: attaching treesitter to a
+   17.5k-line transcript costs ~520 ms once (see above); `markdown_highlight =
+   "syntax"` skips that parse but still highlights per viewport.
+   Measure before changing anything: keystroke-to-echo latency and scroll
+   redraw time at 5k / 10k / 20k lines, highlighting off vs syntax vs
+   treesitter, folds on vs off; profile a large append and a scroll burst with
+   `:profile`. Fix direction if confirmed: bound what the buffer holds (render
+   the tail only and page older content in on demand, or move history to a
+   separate read-only buffer), keep highlighting viewport-local, create
+   extmarks lazily. Low priority until measured — resume replay is already
+   gated and fast.
+
 ## Token economy (deferred)
 
 1. **Cut read/grep output, not just bash.** rtk 1.3.0 plus
