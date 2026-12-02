@@ -26,6 +26,8 @@ end
 ---@field last_active integer epoch seconds
 ---@field cwd string|nil working directory the wire session lives in
 ---@field plan_active boolean|nil last known plan-mode state (nil: unknown)
+---@field route { provider: string, model: string }|nil desired per-session route
+---@field effort string|nil desired per-session effort ("auto" = adapter default)
 
 ---@param cfg table
 ---@return NdsStoredSession[]
