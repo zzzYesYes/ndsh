@@ -184,7 +184,24 @@ do
   })
   check(
     "assistant usage projects usage op",
-    with_usage[#with_usage].op == "usage" and with_usage[#with_usage].input == 1000 and with_usage[#with_usage].output == 10
+    with_usage[#with_usage].op == "usage"
+      and with_usage[#with_usage].input == 1000
+      and with_usage[#with_usage].output == 10
+      and with_usage[#with_usage].prompt == 1000
+  )
+  local cached_usage = projection.project({
+    type = "assistant/message",
+    data = {
+      turn = 1,
+      step = 1,
+      message = { content = { { type = "text", text = "hi" } } },
+      usage = { inputTokens = 314, outputTokens = 166, totalTokens = 9737, cacheReadTokens = 9257 },
+    },
+  })
+  local u = cached_usage[#cached_usage]
+  check(
+    "cached prompt still counts toward the context meter",
+    u.op == "usage" and u.input == 314 and u.cached == 9257 and u.prompt == 9571
   )
 
   -- Tool-only steps carry no text; they must not render a bare header.

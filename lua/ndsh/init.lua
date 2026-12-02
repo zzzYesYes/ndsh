@@ -999,7 +999,11 @@ function M.usage()
     local parts = {}
     local t = conv.tokens
     if t.input > 0 or t.output > 0 then
-      parts[#parts + 1] = ("%s in · %s out"):format(fmt_tokens(t.input), fmt_tokens(t.output))
+      local line = ("%s in · %s out"):format(fmt_tokens(t.input), fmt_tokens(t.output))
+      if (t.cached or 0) > 0 then
+        line = line .. (" · %s cached"):format(fmt_tokens(t.cached))
+      end
+      parts[#parts + 1] = line
     end
     if conv.context.used then
       local ctx = fmt_tokens(conv.context.used)

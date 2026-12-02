@@ -67,7 +67,7 @@ function M.new(cfg, spec, hooks)
     context = { used = nil, window = nil }, ---@type { used: integer|nil, window: integer|nil }
     ---Billed token totals seen by this client (input re-bills the prompt
     ---every request; output is additive). Session usage for /usage.
-    tokens = { input = 0, output = 0 }, ---@type { input: integer, output: integer }
+    tokens = { input = 0, output = 0, cached = 0 }, ---@type { input: integer, output: integer, cached: integer }
     unread = false,
   }, M)
   conv:ensure_buffers()
@@ -376,9 +376,17 @@ function M:apply_op(op)
     self.plan_active = op.active
     self:refresh_chrome()
   elseif op.op == "usage" then
+    -- The meter tracks the full prompt (cached + uncached), so it grows
+    -- with the conversation instead of dropping on a prefix-cache hit.
+    local used = op.prompt or op.input
+    if used then
+      self.context.used = used
+    end
     if op.input then
-      self.context.used = op.input
       self.tokens.input = self.tokens.input + op.input
+    end
+    if op.cached then
+      self.tokens.cached = (self.tokens.cached or 0) + op.cached
     end
     if op.output then
       self.tokens.output = self.tokens.output + op.output

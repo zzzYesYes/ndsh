@@ -93,9 +93,23 @@ function M.project(event, replay)
       ops[#ops + 1] = { op = "end_message" }
     end
     if d.usage then
-      -- inputTokens is the request's prompt size: billed input each call;
-      -- outputTokens is the completion size, additive across the session.
-      ops[#ops + 1] = { op = "usage", input = d.usage.inputTokens, output = d.usage.outputTokens }
+      -- inputTokens is the UNCACHED prompt: billed input each call and the
+      -- only part that shrinks on a prefix-cache hit. The context-window
+      -- meter needs the FULL prompt, i.e. cached + uncached. totalTokens
+      -- includes output; subtract it when the adapter preserved a total.
+      local input = d.usage.inputTokens or 0
+      local output = d.usage.outputTokens or 0
+      local cached = (d.usage.cacheReadTokens or 0) + (d.usage.cacheWriteTokens or 0)
+      local prompt = d.usage.totalTokens
+          and math.max(0, d.usage.totalTokens - output)
+        or (input + cached)
+      ops[#ops + 1] = {
+        op = "usage",
+        input = input,
+        output = output,
+        cached = cached,
+        prompt = prompt,
+      }
     end
     return ops
   elseif t == "model/selection" then
