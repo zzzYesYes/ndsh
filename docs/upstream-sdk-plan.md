@@ -1,61 +1,54 @@
-# Upstream: fork and modify the dsh SDK (planned)
+# Wire extensions: remaining gaps
 
 ndsh consumes the dsh SDK protocol (`dsh --profile sdk`) as an external
-client. Some features ndsh wants are not exposed on today's wire. The plan
-is to fork `deepseek-harness` and extend the SDK protocol there, then
-consume the fork. Per dsh convention, every protocol change updates the
-protocol package, the jsonrpc server, the TypeScript client, the Python
-SDK, and the wire docs in the same PR.
+client. Extensions live in
+[ndsh-dsh-wire-plus](https://github.com/zzzYesYes/dsh-wire-plus), a cordis
+plugin that subclasses the stock SDK server and is mounted in the sdk
+profile's patch layer. Upstream does not accept external PRs, so this is the
+extension channel; this document records gaps that still need a wire method or
+a harness change, with the reason.
 
-## Wishlist (priority order)
+## Solved downstream (wire-plus)
 
-1. **Mid-session model switch.** dsh core supports per-session model
-   selection (Web UI, ACP `session/set_config_option`), but the SDK binds
-   provider/model at `initialize`. Add e.g. `session/set_model` to
-   `HarnessSdkRequestMap`, recording the Session selection effective at the
-   next step. **Solved downstream in wire-plus v0.5** (`session/set_model`
-   with an optional sessionId, plus a route on `session/query`), so
-   `:NDSHModel` switches live and per session today.
-2. **Session history read.** No wire method returns a session's committed
-   events, so a resumed session's history is invisible to clients. Add
-   e.g. `session/history` (paged event read). Unblocks: transcript rebuild
-   after `:NDSHResume` / nvim restart.
-3. **Token-level streaming.** Live `agent/assistant-stream` chunks
-   currently reach only the Web Session-follow adapter; SDK clients see
-   assistant output only when `assistant/message` commits. Add an opt-in
-   chunk notification. Unblocks: typewriter rendering — ndsh's chat writer
-   already has the incremental `append()` path for it.
-4. **Model catalog query.** No way to list available routes/models over
-   the wire. Would let `:NDSHModel` offer live discovery instead of static
-   config.
-5. **Command catalog, two related asks.** The SDK server resolves slash
-   commands against the booted profile's catalog, and the shipped sdk
-   profile mounts only `compact`, `goal`, `plan`; `export`
-   (dsh-session-log-export), `feedback` (dsh-command-feedback), and
-   `permission` (dsh-permission-presets) resolve as plain prompts (verified
-   against a live runtime). Two options, both worth recording:
-   - **Upstream PR**: mount the full builtin catalog in the sdk profile
-     (or ship it as a documented sdk-full variant), so SDK clients get the
-     same commands as the Web/Desktop profiles. We plan to fork dsh and
-     send this PR.
-   - **Profile patch (available today)**: ndsh could ship a cordis patch
-     mounting the three command-provider plugins into the sdk profile at
-     launch. Untested: whether their service dependencies exist in
-     `dsh-base` (permission presets likely yes — preset events already
-     flow; feedback may need the account/telemetry plane). A spike would
-     turn load failures into the exact upstream evidence.
-   - **Discovery**: whichever way, a catalog query (`commands/list`) lets
-     clients stop mirroring the command set by hand — ndsh currently
-     hardcodes {compact, goal, plan} for highlight and completion.
-6. **Session lifecycle on the wire.** The SDK has `session/resume` but no
-   `session/close` or `session/delete`, so deleting a session client-side
-   leaves the wire agent running until the next runtime restart and leaves
-   dsh's persisted store entry on disk. Add both methods so "delete" can
-   mean "really gone" — belongs in the same fork PR family as item 5.
+- `session/set_model` (runtime-wide and optional per-session) and
+  `session/set_default_model`; `session/query` accepts provider/model/effort
+  for a session's first query.
+- `session/history` (paged event read) — resume rebuilds the real transcript.
+- `session/cancel` — interrupt the active turn.
+- `session/grant-writable-root` — write access after `/cwd`.
+- Route changes mark a new request series so the leading system prompt's
+  `{{model}}` line is re-baselined (v0.5.2).
+
+## Remaining
+
+1. **Token-level streaming.** `agent/assistant-stream` chunks reach the Web
+   Session-follow adapter, not SDK clients; they see output only when
+   `assistant/message` commits. An opt-in chunk notification would unlock
+   typewriter rendering — the chat writer's incremental `append()` already
+   supports it.
+2. **Session lifecycle.** No `session/close` or `session/delete`; client-side
+   deletion leaves the wire agent running until the runtime exits and leaves
+   the dsh store entry on disk. Next wire-plus candidate.
+3. **Approval arguments/diffs.** The approval request carries toolName,
+   callId, and reason; arguments arrive separately in `tool/call`. Correlating
+   works in the common order, but enriching the request (or rendering the diff
+   client-side from the call) would make edit approvals robust.
+4. **Command catalog.** The sdk profile mounts only `compact`/`goal`/`plan`;
+   `export`, `feedback`, and `permission` resolve as plain prompts. Mount the
+   provider plugins via the profile patch (spike the service dependencies) or
+   expose `commands/list`; ndsh hardcodes the three for highlight/completion.
+5. **Auth flows.** dsh has PKCE browser login and pi-ai authorization flows,
+   but no wire login method; ndsh detours through `dsh web`. Low priority.
+
+## Not needed
+
+- **Model catalog query.** The live provider `/models` HTTP scan is now the
+  picker's source of truth (60-second cache); the SDK does not need to expose
+  it.
 
 ## Until then
 
 - Model switching is live per session via wire-plus; stock runtimes still
-  restart the runtime (`:NDSHModel`).
-- Resume renders a notice instead of the historical transcript.
+  restart the runtime.
+- Resume rebuilds the historical transcript from `session/history`.
 - Assistant output renders per committed message, not per token.
