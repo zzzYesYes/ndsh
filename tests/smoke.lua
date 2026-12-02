@@ -500,6 +500,14 @@ end
 local review_buf, review_answer = open_review()
 check("plan review opens its own buffer", review_buf ~= nil)
 if review_buf then
+  local review_win = vim.fn.bufwinid(review_buf)
+  local plan_bar = vim.api.nvim_get_option_value("winbar", { win = review_win })
+  check(
+    "plan review offers approve once",
+    plan_bar:find("[a] Approve plan", 1, true) ~= nil
+      and plan_bar:find("[1] Approve plan", 1, true) == nil
+      and plan_bar:find("[1] Keep planning", 1, true) ~= nil
+  )
   check(
     "plan review renders markdown read-only",
     vim.api.nvim_get_option_value("filetype", { buf = review_buf }) == "markdown"

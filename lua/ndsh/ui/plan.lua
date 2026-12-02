@@ -32,22 +32,36 @@ local function geometry()
   return width, height, row, col
 end
 
----One-line winbar listing the decision keys.
+---@param opt table|string
+---@return string
+local function label_of(opt)
+  if type(opt) == "table" then
+    return tostring(opt.label or tostring(opt))
+  end
+  return tostring(opt)
+end
+
+---One-line winbar listing the decision keys. The approving option gets the
+---`a` shortcut and is left out of the numbered list, so it is offered once.
 ---@param options table[]
 ---@param approve string|nil
 ---@return string
 local function hint(options, approve)
   local parts = {}
   if approve then
-    parts[#parts + 1] = "[a] approve"
+    parts[#parts + 1] = "[a] " .. approve:gsub("%%", "%%%%")
   end
-  for i, opt in ipairs(options) do
-    if i > 9 then
-      break
+  local n = 0
+  for _, opt in ipairs(options) do
+    local label = label_of(opt)
+    if label ~= approve then
+      n = n + 1
+      if n > 9 then
+        break
+      end
+      -- winbar is a statusline expression; literal labels must escape '%'.
+      parts[#parts + 1] = ("[%d] %s"):format(n, label:gsub("%%", "%%%%"))
     end
-    -- winbar is a statusline expression; literal labels must escape '%'.
-    local label = tostring(opt.label or tostring(opt)):gsub("%%", "%%%%")
-    parts[#parts + 1] = ("[%d] %s"):format(i, label)
   end
   parts[#parts + 1] = "[c] feedback"
   parts[#parts + 1] = "[q] dismiss"
@@ -155,10 +169,16 @@ function M.review(q, prefix, done)
     map("a", approve_plan, "Approve plan")
     map("<CR>", approve_plan, "Approve plan")
   end
-  for i, opt in ipairs(options) do
-    if i <= 9 and opt.label then
-      map(tostring(i), function()
-        finish({ selected = { opt.label } })
+  local n = 0
+  for _, opt in ipairs(options) do
+    local label = label_of(opt)
+    if label ~= approve_label then
+      n = n + 1
+      if n > 9 then
+        break
+      end
+      map(tostring(n), function()
+        finish({ selected = { label } })
       end, "Choose plan option")
     end
   end

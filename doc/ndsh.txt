@@ -46,7 +46,7 @@ The window title carries the question and the winbar lists the decision
 keys.
 
   a / <CR>       Approve the plan (the intent's named approve option)
-  1 .. 9         Pick that numbered option
+  1 .. 9         Pick one of the other options (approve has its own key)
   c              Type feedback instead of a fixed option
   q / <Esc>      Dismiss the review (plan mode stays active)
   :q / <C-w>c    Closing the window also dismisses it
