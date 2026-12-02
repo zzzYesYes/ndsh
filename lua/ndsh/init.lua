@@ -866,6 +866,7 @@ function M.set_cwd(conv, path)
   conv.cwd = path
   persist_save()
   conv:refresh_chrome()
+  conv:refresh_branch(true)
   require("ndsh.log").info("session cwd set", conv.id, path)
   if state.runtime and state.runtime.state == "ready" and conv.resume_state == "live" then
     state.runtime:set_cwd(conv.id, path, function(_, err)

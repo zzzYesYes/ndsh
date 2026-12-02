@@ -3,6 +3,7 @@
 --- chrome state (status, route, context usage). Everything window-related is
 --- per-conversation; the registry in init.lua owns the set.
 local chat = require("ndsh.ui.chat")
+local chrome = require("ndsh.ui.chrome")
 local input = require("ndsh.ui.input")
 local layout = require("ndsh.ui.layout")
 local projection = require("ndsh.projection")
@@ -69,6 +70,9 @@ function M.new(cfg, spec, hooks)
     ---every request; output is additive). Session usage for /usage.
     tokens = { input = 0, output = 0, cached = 0 }, ---@type { input: integer, output: integer, cached: integer }
     unread = false,
+    branch = nil, ---@type string|nil current git branch for cwd
+    branch_cwd = nil, ---@type string|nil directory the branch lookup belongs to
+    branch_at = nil, ---@type integer|nil os.time of the last lookup
   }, M)
   conv:ensure_buffers()
   return conv
@@ -180,7 +184,28 @@ function M:watch_windows()
     callback = function()
       if not self.closing then
         self:refresh_chrome()
+        self:refresh_branch()
         self:mark_read()
+      end
+    end,
+  })
+  -- Resizing changes how much cwd/branch fits in the winbar.
+  vim.api.nvim_create_autocmd({ "WinResized", "VimResized" }, {
+    group = group,
+    callback = function()
+      if not self.closing then
+        self:refresh_chrome()
+      end
+    end,
+  })
+  -- Returning to the editor is the moment an external checkout becomes
+  -- visible; the lookup is TTL-gated and async.
+  vim.api.nvim_create_autocmd("FocusGained", {
+    group = group,
+    callback = function()
+      if not self.closing then
+        self:refresh_chrome()
+        self:refresh_branch()
       end
     end,
   })
@@ -205,6 +230,7 @@ function M:open()
     self.prev_buf = wins.prev_buf
     self.prev_contentful = wins.prev_contentful or false
     self:refresh_chrome()
+    self:refresh_branch()
     local commands = require("ndsh.commands")
     input.highlight_commands(self.input_win, commands.names(), commands.wire_names())
     self:watch_windows()
@@ -269,17 +295,60 @@ function M:focus_input()
   end
 end
 
----Refresh the conversation's winbars. Everything except the name lives on
----the chat (input) pane: status and model left; working directory and
----context usage right. The message pane winbar carries the session name
----with an unread marker.
+---How long chrome may reuse a resolved branch before looking again. The
+---lookup itself is async and cached; this bounds staleness after an external
+---checkout.
+local BRANCH_TTL_SECONDS = 5
+
+---Resolve the git branch of the session's working directory for the winbar.
+---Called from open/WinEnter/FocusGained and /cwd, never from refresh_chrome:
+---the spinner repaints chrome every 120 ms.
+---@param force boolean|nil bypass the TTL (e.g. after /cwd)
+function M:refresh_branch(force)
+  if not self:is_open() then
+    return
+  end
+  local cwd = self.cwd or vim.uv.cwd()
+  if not cwd then
+    return
+  end
+  local now = os.time()
+  if
+    not force
+    and self.branch_cwd == cwd
+    and self.branch_at
+    and now - self.branch_at < BRANCH_TTL_SECONDS
+  then
+    return
+  end
+  self.branch_cwd = cwd
+  self.branch_at = now
+  require("ndsh.git").branch(cwd, function(branch)
+    if self.branch_cwd ~= cwd then
+      return
+    end
+    if self.branch ~= branch then
+      self.branch = branch
+      self:refresh_chrome()
+    end
+  end, force)
+end
+
+---Refresh the conversation's winbars. The transcript pane carries the session
+---name on the left and the session's cwd + git branch right-aligned; the
+---input pane carries status and model on the left and effort/plan/context on
+---the right. Long values are shortened to the window width by ui/chrome.
 function M:refresh_chrome()
   if self.chat_win and vim.api.nvim_win_is_valid(self.chat_win) then
-    vim.api.nvim_set_option_value(
-      "winbar",
-      " " .. self.name .. (self.unread and "  ●" or ""),
-      { win = self.chat_win }
-    )
+    local cwd = self.cwd or vim.uv.cwd()
+    cwd = cwd and vim.fn.fnamemodify(cwd, ":~") or ""
+    vim.api.nvim_set_option_value("winbar", chrome.transcript_winbar({
+      width = vim.api.nvim_win_get_width(self.chat_win),
+      name = self.name,
+      unread = self.unread,
+      cwd = cwd,
+      branch = self.branch,
+    }), { win = self.chat_win })
   end
   if self.input_win and vim.api.nvim_win_is_valid(self.input_win) then
     local conn = self.hooks.conn_state()
@@ -297,13 +366,6 @@ function M:refresh_chrome()
     -- "plan" always shown: highlighted when plan mode is on, greyed out
     -- when off (build is the default).
     right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
-    -- The SESSION's working directory, not nvim's process cwd: a resumed
-    -- session keeps working where it was created, so the winbar must agree.
-    local cwd = self.cwd or vim.uv.cwd()
-    cwd = cwd and vim.fn.fnamemodify(cwd, ":~") or ""
-    if cwd ~= "" then
-      right_parts[#right_parts + 1] = cwd
-    end
     if self.context.used then
       local ctx = fmt_tokens(self.context.used)
       if self.context.window then

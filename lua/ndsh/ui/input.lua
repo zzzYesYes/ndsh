@@ -63,12 +63,13 @@ function M.create(cfg, on_send, suffix)
   return buf
 end
 
----Update the input window's status winbar.
+---Update the input window's status winbar. The session name lives on the
+---transcript pane, so this line starts with the agent status.
 ---@param win integer
----@param text string e.g. "idle · 12k/128k · 10%%"
+---@param text string e.g. "idle · deepseek-flash · ..."
 function M.set_status(win, text)
   if win and vim.api.nvim_win_is_valid(win) then
-    vim.api.nvim_set_option_value("winbar", " ndsh · " .. text, { win = win })
+    vim.api.nvim_set_option_value("winbar", " " .. text, { win = win })
   end
 end
 

@@ -401,6 +401,14 @@ do
   )
   local frames = { "|", "/", "-", "\\" }
   local frame_idx = 1
+  -- The branch lookup spawns a child process in production; keep this unit
+  -- test deterministic and offline.
+  local real_git = package.loaded["ndsh.git"]
+  package.loaded["ndsh.git"] = {
+    branch = function(_, cb)
+      cb(nil)
+    end,
+  }
   local conv = Conversation.new(cfg, { id = "unit-1", name = "unit" }, {
     on_send = function() end,
     should_quit = function() return false end,
@@ -416,15 +424,110 @@ do
   conv:open()
   conv:set_status("running")
   local winbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
-  check("spinner frame shown while running", winbar:find(" ndsh · |", 1, true) ~= nil)
+  check("spinner frame shown while running", winbar:find(" |", 1, true) ~= nil)
   frame_idx = 2
   conv:refresh_chrome()
   winbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
-  check("spinner frame advances", winbar:find(" ndsh · /", 1, true) ~= nil)
+  check("spinner frame advances", winbar:find(" /", 1, true) ~= nil)
   conv:set_status("idle")
   winbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
-  check("idle restores word status", winbar:find(" ndsh · idle", 1, true) ~= nil)
+  check("idle restores word status", winbar:find(" idle", 1, true) ~= nil)
+  -- Chrome layout: the transcript pane carries the session cwd and branch,
+  -- the input pane keeps status/model/effort/plan/context only.
+  conv.cwd = "/w/x"
+  conv.branch = "main"
+  conv:refresh_chrome()
+  local chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })
+  local inputbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
+  check("transcript winbar shows the session cwd", chatbar:find("/w/x", 1, true) ~= nil)
+  check("transcript winbar shows the git branch", chatbar:find("main", 1, true) ~= nil)
+  check("transcript winbar right-aligns the session chrome", chatbar:find("%=", 1, true) ~= nil)
+  check("input winbar drops the ndsh prefix", inputbar:find("ndsh", 1, true) == nil)
+  check("input winbar no longer shows the directory", inputbar:find("/w/x", 1, true) == nil)
+  conv.branch = nil
+  conv:refresh_chrome()
+  chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })
+  check("transcript winbar omits a missing branch", chatbar:find("main", 1, true) == nil)
   conv:hide()
+  package.loaded["ndsh.git"] = real_git
+end
+
+-- Winbar formatting: display-width truncation and the cwd/branch budget.
+do
+  local chrome = require("ndsh.ui.chrome")
+  check("chrome truncates with a trailing ellipsis", chrome.truncate("abcdefghij", 6) == "abcde…")
+  check(
+    "chrome truncates the middle of a branch",
+    chrome.truncate_middle("user/feature-1234", 12):find("…", 1, true) ~= nil
+  )
+  local short = chrome.shorten_path("/home/user/very/long/project", 20)
+  check(
+    "chrome shortens a path to its tail",
+    short:sub(-#("project")) == "project" and vim.fn.strdisplaywidth(short) <= 20
+  )
+  check("chrome escapes statusline percent", chrome.escape("a%b") == "a%%b")
+  local bar = chrome.transcript_winbar({ width = 40, name = "s", cwd = "/w/x", branch = "a/very/long/branch-name" })
+  check("chrome winbar right-aligns", bar:find("%=", 1, true) ~= nil)
+  check(
+    "chrome winbar escapes a percent in the cwd",
+    chrome.transcript_winbar({ width = 40, name = "s", cwd = "/w/%x" }):find("%%x", 1, true) ~= nil
+  )
+  local narrow = chrome.transcript_winbar({ width = 14, name = "s", cwd = "/w/x", branch = "main" })
+  check(
+    "chrome drops the branch when narrow",
+    narrow:find("main", 1, true) == nil and narrow:find("/w/x", 1, true) ~= nil
+  )
+end
+
+-- Git branch lookup: async, cached, and nullable.
+do
+  if vim.fn.executable("git") == 1 then
+    local git = require("ndsh.git")
+    local dir = vim.fn.tempname()
+    vim.fn.mkdir(dir, "p")
+    vim.fn.system({ "git", "-C", dir, "init", "-q" })
+    vim.fn.system({ "git", "-C", dir, "checkout", "-q", "-b", "main" })
+    vim.fn.system({
+      "git",
+      "-C",
+      dir,
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "user.name=test",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "seed",
+    })
+    local got
+    git.branch(dir, function(branch)
+      got = branch
+    end, true)
+    check("git branch resolves", vim.wait(5000, function()
+      return got ~= nil
+    end, 20) and got == "main")
+    vim.fn.system({ "git", "-C", dir, "checkout", "-q", "-b", "dev" })
+    got = nil
+    git.branch(dir, function(branch)
+      got = branch
+    end, true)
+    check("git branch re-reads after checkout", vim.wait(5000, function()
+      return got == "dev"
+    end, 20))
+    local plain = vim.fn.tempname()
+    vim.fn.mkdir(plain, "p")
+    local missing = "unset"
+    git.branch(plain, function(branch)
+      missing = branch
+    end, true)
+    check("git branch is nil outside a repository", vim.wait(5000, function()
+      return missing ~= "unset"
+    end, 20) and missing == nil)
+    vim.fn.delete(dir, "rf")
+    vim.fn.delete(plain, "rf")
+  end
 end
 
 -- Markdown highlighter modes: syntax is lazy legacy markdown; treesitter is

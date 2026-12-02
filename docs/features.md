@@ -41,9 +41,10 @@ Sessions persist across nvim restarts: the registry (`sessions.json`) plus a
 rendered transcript per session (`transcripts/<id>.md`) beside the store.
 Restored sessions return detached; activating one reloads its transcript and
 resumes the wire session with full context — dsh resolves stored sessions
-across project directories, so resume works from any cwd. The winbar shows
-the SESSION's recorded cwd (never nvim's process cwd, so they can never
-disagree); `/cwd [dir]` moves a session — default nvim's cwd — persisted on
+across project directories, so resume works from any cwd. The message-pane
+winbar shows the SESSION's recorded cwd, right-aligned with its current git
+branch (never nvim's process cwd, so they can never disagree); `/cwd [dir]`
+moves a session — default nvim's cwd — persisted on
 the wire (`session/working-directory/set`) and re-asserted on resume. With wire-plus
 installed (automatic on the managed runtime), the transcript is rebuilt from
 the wire session's durable event log (`session/history`) — real events
@@ -105,8 +106,11 @@ fresh request series on a route change (and on the resume re-apply), which
 re-baselines that first prompt with the current model.
 
 The input pane winbar shows agent status and model on the left; right-aligned
-the reasoning effort, plan-mode state, working directory, and context usage
-(`high · plan · ~/proj · 12k/128k · 10%`). The `plan` text is highlighted
+the reasoning effort, plan-mode state, and context usage
+(`high · plan · 12k/128k · 10%`). The message pane's winbar carries the
+session name plus, right-aligned, the session cwd and current git branch;
+long names, paths, and branches are shortened with an ellipsis to fit the
+window. The `plan` text is highlighted
 (`NDSHModePlanActive`) when plan mode is on and greyed out
 (`NDSHModePlanInactive`) when off.
 

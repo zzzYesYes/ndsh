@@ -152,11 +152,14 @@ Example:
 ==============================================================================
 CHROME                                                          *ndsh-chrome*
 
-The message pane winbar shows the session name (● marks unread activity).
-The input pane winbar shows agent status (an ASCII spinner while running),
-the active model on the left, and on the right the plan/build mode
-(colored; follows /plan toggles via plan/mode events), the working
-directory, and context usage (used/window · %).
+The message pane winbar shows the session name (● marks unread activity) and,
+right-aligned, the session's working directory plus the current git branch
+when that directory is a repository. Long paths and branches are shortened
+with an ellipsis to fit the window; the full values stay on the session.
+The input pane winbar shows agent status (an ASCII spinner while running)
+and the active model on the left, and on the right the plan/build mode
+(colored; follows /plan toggles via plan/mode events) and context usage
+(used/window · %).
 
 Sessions persist across nvim restarts (sessions.json beside the store), and
 each session's transcript is saved beside it (transcripts/<id>.md) and

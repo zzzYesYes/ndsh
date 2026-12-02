@@ -43,9 +43,9 @@ local function winbar_text(win)
   return vim.api.nvim_get_option_value("winbar", { win = win })
 end
 
----The winbar carries a context-usage suffix after the status word.
+---The winbar carries the status word first (no plugin-name prefix).
 local function has_status(win, status)
-  return winbar_text(win):find("^ ndsh · " .. status) ~= nil
+  return winbar_text(win):find("^ " .. status) ~= nil
 end
 
 local ndsh = require("ndsh")
@@ -175,23 +175,46 @@ check(
 )
 check("blank separates the tool block", tool_end ~= nil and line_at(tool_end + 1) == "")
 
--- Chrome: everything except the session name lives on the chat (input)
--- pane winbar — model left, cwd and context usage right. The message pane
--- winbar carries the session name (auto-titled from the first prompt).
+-- Chrome: the message pane carries the session name on the left and the
+-- session cwd + git branch right-aligned; the input pane carries status and
+-- model on the left and effort/context on the right.
 check(
   "message pane winbar shows the auto-titled session name",
-  winbar_text(vim.fn.bufwinid(chat_buf)):find("integration hello", 1, true) ~= nil
+  winbar_text(vim.fn.bufwinid(chat_buf)):find("^ integration") ~= nil
 )
 local input_winbar = winbar_text(input_win)
+check("input winbar shows the model", input_winbar:find("fake%-v1") ~= nil)
+check("input winbar has no ndsh prefix", input_winbar:find("ndsh", 1, true) == nil)
+local chat_winbar = winbar_text(vim.fn.bufwinid(chat_buf))
 check(
-  "chat winbar shows model and cwd",
-  input_winbar:find("fake%-v1") ~= nil and input_winbar:find(vim.fn.fnamemodify(vim.uv.cwd(), ":~"), 1, true) ~= nil
+  "transcript winbar shows the session cwd",
+  chat_winbar:find(vim.fn.fnamemodify(vim.uv.cwd(), ":t"), 1, true) ~= nil
 )
 check(
-  "chat winbar shows context usage right-aligned",
+  "input winbar shows context usage right-aligned",
   input_winbar:find("%= .*12k/128k · 10%%%%") ~= nil
 )
-check("chat winbar shows reasoning effort", input_winbar:find("auto", 1, true) ~= nil)
+check("input winbar shows reasoning effort", input_winbar:find("auto", 1, true) ~= nil)
+
+-- The branch is only shown when the fixture cwd is a repository with a
+-- current branch and the width budget leaves room for it; CI checkouts can
+-- be detached or on a very long branch name. When the bar rendered a branch
+-- segment, it must match the checkout.
+local expected_branch = (vim.fn.systemlist({ "git", "branch", "--show-current" })[1] or "")
+if expected_branch ~= "" then
+  local head = vim.fn.strcharpart(expected_branch, 0, 3):gsub("%%", "%%%%")
+  local branch_bar
+  vim.wait(3000, function()
+    branch_bar = winbar_text(vim.fn.bufwinid(chat_buf))
+    return branch_bar:find("NDSHBranch", 1, true) ~= nil
+  end, 50)
+  if branch_bar and branch_bar:find("NDSHBranch", 1, true) ~= nil then
+    check(
+      "transcript winbar shows the git branch",
+      branch_bar:find(head, 1, true) ~= nil
+    )
+  end
+end
 
 -- /usage renders the session token summary accumulated from usage events.
 ndsh.usage()
@@ -285,7 +308,7 @@ check(
 )
 check(
   "winbar shows the second session name",
-  winbar_text(vim.fn.bufwinid(chat2_buf)):find("second conversation here", 1, true) ~= nil
+  winbar_text(vim.fn.bufwinid(chat2_buf)):find("^ second") ~= nil
 )
 
 -- 5. /rename is local: renames the conversation, hits no wire.
@@ -385,8 +408,8 @@ local typed_off = vim.wait(10000, function()
 end, 100)
 check("typed /plan again toggles off", typed_off)
 
--- 6e. The winbar shows the SESSION's working directory, not nvim's cwd;
--- /cwd moves a session (wire set + registry + winbar).
+-- 6e. The message winbar shows the SESSION's working directory, not nvim's
+-- cwd; /cwd moves a session (wire set + registry + winbar).
 local function visible_input_win()
   local visible_chat = find_chat_buf()
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
@@ -395,13 +418,16 @@ local function visible_input_win()
     end
   end
 end
+local function visible_chat_win()
+  return vim.fn.bufwinid(find_chat_buf())
+end
 local repo_root = vim.uv.cwd()
 vim.cmd("cd /tmp")
 ndsh._on_send("/new tmp-session")
 local tmp_buf = find_chat_buf()
 check(
   "new session records the cwd it was made in",
-  tmp_buf ~= nil and winbar_text(visible_input_win()):find("/tmp", 1, true) ~= nil
+  tmp_buf ~= nil and winbar_text(visible_chat_win()):find("/tmp", 1, true) ~= nil
 )
 vim.ui.select = function(items, _, on_choice)
   for i, item in ipairs(items) do
@@ -415,7 +441,7 @@ end
 ndsh.sessions()
 check(
   "winbar shows the session's own cwd after swap",
-  winbar_text(visible_input_win()):find(vim.fn.fnamemodify(repo_root, ":~"), 1, true) ~= nil
+  winbar_text(visible_chat_win()):find(vim.fn.fnamemodify(repo_root, ":t"), 1, true) ~= nil
 )
 ndsh._on_send("/cwd /tmp")
 local cwd_moved = vim.wait(5000, function()
@@ -424,7 +450,7 @@ end, 100)
 check("/cwd moves the session", cwd_moved)
 check(
   "winbar follows /cwd",
-  winbar_text(visible_input_win()):find("/tmp", 1, true) ~= nil
+  winbar_text(visible_chat_win()):find("/tmp", 1, true) ~= nil
 )
 -- ~ expands before validation.
 ndsh._on_send("/cwd ~")
