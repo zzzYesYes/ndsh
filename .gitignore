@@ -5,3 +5,4 @@
 doc/tags
 luarocks/
 .luarc.json.local
+.~lock.*#
