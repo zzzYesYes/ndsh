@@ -502,12 +502,17 @@ do
       "seed",
     })
     local got
+    local main_loop
     git.branch(dir, function(branch)
       got = branch
+      -- Calls reaching this callback repaint winbars; window APIs must be
+      -- legal here, i.e. not a fast event context (E5560).
+      main_loop = pcall(vim.api.nvim_win_is_valid, 0)
     end, true)
     check("git branch resolves", vim.wait(5000, function()
       return got ~= nil
     end, 20) and got == "main")
+    check("git branch callback runs on the main loop", main_loop == true)
     vim.fn.system({ "git", "-C", dir, "checkout", "-q", "-b", "dev" })
     got = nil
     git.branch(dir, function(branch)

@@ -30,7 +30,9 @@ local function resolve(entry, value)
   end
 end
 
----Resolve the current branch of the repository containing `cwd`.
+---Resolve the current branch of the repository containing `cwd`. Results from
+---the git process are delivered on the main loop, so callbacks may repaint
+---windows; a cached value may be delivered synchronously to the caller.
 ---@param cwd string
 ---@param cb fun(branch: string|nil)
 ---@param force boolean|nil bypass the TTL cache
@@ -71,7 +73,11 @@ function M.branch(cwd, cb, force)
         value = nil
       end
     end
-    resolve(entry, value)
+    -- vim.system runs on_exit in a fast event context. Callers repaint the
+    -- winbar, so hop back to the main loop before delivering the result.
+    vim.schedule(function()
+      resolve(entry, value)
+    end)
   end)
   if not ok then
     resolve(entry, nil)
