@@ -113,6 +113,24 @@ in `docs/features.md`; wire-level gaps and their rationale live in
    block with an indicator, and retire it when the queue is discarded
    (abort/runtime stop).
 
+## Robustness (deferred)
+
+1. **Binary tool output lands in the transcript verbatim.** A `bash` result
+   that `cat`-ed a 20 KB ELF binary put NUL bytes into the chat buffer, and the
+   transcript save then died with `E974: Expected a Number or a String, Blob
+   found` — a Lua string containing NUL becomes a Blob across the Lua->Vim
+   boundary, and `writefile()` rejects Blobs inside a List. The buffer itself
+   is fine: it stores and redraws the line, so this is a persistence bug, not a
+   rendering one. `persist.to_lines` now strips NULs and stringifies
+   non-strings, so a save can no longer abort, but the bytes still reach the
+   file as one unreadable line and are replayed on resume.
+   Fix direction: detect non-text tool results at render time (NULs present, or
+   a high ratio of non-printable/invalid-UTF-8 bytes) and substitute a
+   placeholder such as `[binary output, 20 KB — not shown]`; optionally cap the
+   length of a single rendered line. Low priority: it takes a tool that emits
+   binary, no data is lost anymore, and the current cost is one garbage line
+   plus its tokens.
+
 ## Token economy (deferred)
 
 1. **Cut read/grep output, not just bash.** rtk 1.3.0 plus
