@@ -92,8 +92,8 @@ opts = {
 | `:NDSHRename [name]` | Rename the current session (or `/rename <name>`) |
 | `:NDSHDelete` | Delete the current session (with confirmation) |
 | `:NDSHConnect` | Connect a provider (masked key entry, validated; DeepSeek also offers browser login) |
-| `:NDSHModel` | Switch model (persists; sessions resume on the new route) |
-| `:NDSHReasoning` | Switch reasoning effort (off/low/high/max or auto) |
+| `:NDSHModel[!]` | Switch this session's model live (`!`: runtime default + all sessions) |
+| `:NDSHReasoning[!]` | Switch this session's effort (off/low/high/max or auto; `!`: runtime default) |
 | `:NDSHUsage` | Show the provider account balance (or `/usage`) |
 | `:NDSHStop` / `:NDSHRestart` | Stop / restart the runtime |
 | `:NDSHInstallRuntime` | Install/repair the managed runtime |

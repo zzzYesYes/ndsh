@@ -68,12 +68,22 @@ model catalog (fetched over HTTP; free text fallback). `:NDSHModel` switches
 models — active route, configured `dsh.models`, stored models, discovered
 catalog entries, and an "other model…" free-text entry per connected
 provider. `:NDSHReasoning` switches reasoning effort (`off`/`low`/`high`/
-`max` on the DeepSeek adapter; `auto` = server default).
+`max` on the DeepSeek adapter; `auto` = adapter default).
 
-With wire-plus installed, switching is live (`session/set_model`): instant,
-no runtime restart, running turns finish on the old route and the next turn
-uses the new one; a stock runtime falls back to restart + session resume.
-The last route (provider, model, effort) persists across nvim restarts.
+Both switch the **active session only**: each session records its own route
+and effort in the harness log, so two chats can run different models at the
+same time. The pick applies instantly (wire-plus `session/set_model` with a
+sessionId), without restarting the runtime; a running turn finishes on the
+old route and the next turn uses the new one. A route picked before the
+first message rides that first query, so the first step already uses it.
+
+With a bang (`:NDSHModel!` / `:NDSHReasoning!`), or with no session open,
+the pick changes the runtime default and every live session instead.
+
+Per-session routes and efforts survive nvim restarts: ndsh persists them in
+the session registry and re-applies them after resume (the stock resume
+re-selects the initialize route first). A runtime without wire-plus v0.5
+degrades to the runtime-wide path with a notice.
 
 The input pane winbar shows agent status and model on the left; right-aligned
 the reasoning effort, plan-mode state, working directory, and context usage

@@ -57,7 +57,13 @@ function M.new(cfg, spec, hooks)
     status = "idle", ---@type "idle"|"running"
     plan_active = nil, ---@type boolean|nil nil until the first plan/mode event
     pending_tools = {}, ---@type table<string, { name: string, summary: string, arguments: string|nil }> open tool calls by callId
-    route = nil, ---@type { provider: string, model: string }|nil
+    route = nil, ---@type { provider: string, model: string }|nil observed wire route
+    effort = nil, ---@type string|nil observed effort; "auto" = adapter default
+    ---User-selected route to re-assert on resume. Kept separate from the
+    ---observed route: a stock resume re-selects the initialize route, and
+    ---its model/selection event must not overwrite the recorded choice.
+    desired = nil, ---@type { provider: string, model: string }|nil
+    desired_effort = nil, ---@type string|nil
     context = { used = nil, window = nil }, ---@type { used: integer|nil, window: integer|nil }
     ---Billed token totals seen by this client (input re-bills the prompt
     ---every request; output is additive). Session usage for /usage.
@@ -284,10 +290,10 @@ function M:refresh_chrome()
     end
     local model = self.route and self.route.model or self.cfg.dsh.model
     local right_parts = {}
-    -- Reasoning effort first ("auto" = server default), then plan/build
-    -- mode; unknown mode (no plan/mode event yet) reads as build, the
-    -- harness default.
-    right_parts[#right_parts + 1] = self.cfg.dsh.reasoning_effort or "auto"
+    -- Reasoning effort first; the recorded per-session selection wins, and
+    -- "auto" is an explicit adapter default. Unknown (never recorded) falls
+    -- back to the configured route.
+    right_parts[#right_parts + 1] = self.effort or self.cfg.dsh.reasoning_effort or "auto"
     -- "plan" always shown: highlighted when plan mode is on, greyed out
     -- when off (build is the default).
     right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
@@ -380,6 +386,11 @@ function M:apply_op(op)
     self:refresh_chrome()
   elseif op.op == "route" then
     self.route = { provider = op.provider, model = op.model }
+    if op.effort_set then
+      -- nil means the adapter default; keep it distinguishable from
+      -- "never recorded" so the configured effort does not leak back in.
+      self.effort = op.effort or "auto"
+    end
     self.context.window = op.window or self.context.window
     self:refresh_chrome()
   end

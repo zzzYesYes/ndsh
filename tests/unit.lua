@@ -210,6 +210,50 @@ do
     "request/context projects route op",
     route[1].op == "route" and route[1].model == "m" and route[1].window == 128000
   )
+  check("request/context does not claim an effort", route[1].effort_set == nil)
+
+  local selection = projection.project({
+    type = "model/selection",
+    data = { provider = "p2", model = "m2", reasoningEffort = "high" },
+  })
+  check(
+    "model/selection projects a per-session route with effort",
+    selection[1].op == "route"
+      and selection[1].provider == "p2"
+      and selection[1].model == "m2"
+      and selection[1].effort == "high"
+      and selection[1].effort_set == true
+  )
+  local auto_selection = projection.project({
+    type = "model/selection",
+    data = { provider = "p2", model = "m2" },
+  })
+  check(
+    "model/selection without effort signals auto",
+    auto_selection[1].effort_set == true and auto_selection[1].effort == nil
+  )
+
+  local header_route = projection.project({
+    type = "request/header",
+    data = { header = { config = { provider = "p3", model = "m3", reasoningEffort = "low" } } },
+  })
+  check(
+    "request/header projects the effective route",
+    header_route[1].op == "route" and header_route[1].model == "m3" and header_route[1].effort == "low"
+  )
+  local header_auto = projection.project({
+    type = "request/header",
+    data = {
+      header = {
+        config = { provider = "p3", model = "m3", reasoningEffort = "low" },
+        adapterDefaults = { reasoningEffort = true },
+      },
+    },
+  })
+  check(
+    "adapter-defaulted header effort reads as auto",
+    header_auto[1].effort_set == true and header_auto[1].effort == nil
+  )
 
   local with_reasoning = projection.project({
     type = "assistant/message",

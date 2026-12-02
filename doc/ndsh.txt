@@ -75,8 +75,8 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHRename [name] Rename the current session
   :NDSHDelete        Delete the current session (asks for confirmation)
   :NDSHConnect       Connect a provider (stores credentials)
-  :NDSHModel         Select the active model (restarts the runtime)
-  :NDSHReasoning     Select the reasoning effort (restarts the runtime)
+  :NDSHModel[!]      Select this session's model (bang: runtime default)
+  :NDSHReasoning[!]  Select this session's reasoning effort (bang: default)
   :NDSHUsage         Show the provider account balance
   :NDSHStop          Stop the runtime
   :NDSHRestart       Restart the runtime

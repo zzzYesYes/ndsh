@@ -32,8 +32,9 @@ picker and winbar indicator ship with per-route persistence.
 
 Per docs/upstream-sdk-plan.md, in priority order:
 
-1. Mid-session model switch (`session/set_model`) — unblocks live
-   `:NDSHModel` without a runtime restart.
+1. ~~Mid-session model switch (`session/set_model`)~~ — shipped via
+   wire-plus v0.5: runtime-wide or per-session selection, plus a route
+   carried on the first query. ndsh switches the active session live.
 2. Session history read (`session/history`) — unblocks transcript rebuild
    after resume.
 3. Token-level streaming notification — unblocks typewriter rendering;
@@ -49,10 +50,11 @@ Per docs/upstream-sdk-plan.md, in priority order:
    [ndsh-dsh-wire-plus](https://github.com/zzzYesYes/dsh-wire-plus): a
    cordis plugin subclassing the stock SDK server, mounted in place of it
    via the profile patch layer. Esc cancels the running turn. Ships
-   session/cancel and session/history (transcript rebuild on resume: real
+   session/cancel, session/history (transcript rebuild on resume: real
    events replayed through the projection, restoring folds, tool states,
-   plan mode and the context meter). Next wire-plus candidate:
-   session/set_model.
+   plan mode and the context meter), and session/set_model (runtime-wide
+   and per-session, plus session/query route). Next wire-plus candidate:
+   approval requests carrying tool arguments/diffs.
 9. ~~Runtime adapters beyond deepseek-official~~ — solved differently:
    the pi-ai adapter ships ~25 provider routes dormant; ndsh manages them
    programmatically (lua/ndsh/routes.lua writes the sdk profile patch).

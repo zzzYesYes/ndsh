@@ -84,6 +84,8 @@ local function persist_save()
         last_active = conv.last_active or conv.created,
         cwd = conv.cwd,
         plan_active = conv.plan_active,
+        route = conv.desired,
+        effort = conv.desired_effort,
       }
     end
   end
@@ -170,6 +172,18 @@ local function new_conversation(name, stored)
   conv.stored = stored ~= nil -- came from disk: always persists
   if stored then
     conv.plan_active = stored.plan_active
+    if type(stored.route) == "table"
+      and type(stored.route.provider) == "string"
+      and type(stored.route.model) == "string"
+    then
+      conv.desired = { provider = stored.route.provider, model = stored.route.model }
+      -- Show the remembered route before the first resume confirms it.
+      conv.route = { provider = stored.route.provider, model = stored.route.model }
+    end
+    if type(stored.effort) == "string" then
+      conv.desired_effort = stored.effort
+      conv.effort = stored.effort
+    end
   end
   require("ndsh.log").info("session", stored and "restored" or "created", conv.id, conv.name)
   conv.resume_state = stored and "detached" or "live"
@@ -328,6 +342,9 @@ local function start_fresh(conv, notice)
   state.by_id[conv.id] = conv
   conv.resume_state = "live"
   conv.wire_touched = nil
+  -- A fresh wire session starts in build mode; the old session's plan state
+  -- must not leak into it (the harness logs plan/mode per session).
+  conv.plan_active = nil
   persist.delete_transcript(state.cfg, old_id)
   conv:apply_op({ op = "notice", text = notice })
   persist_save()
@@ -382,25 +399,58 @@ local function resume_conversation(conv, after)
     -- history (wire-plus): real events replay through the real projection,
     -- restoring folds, tool states and the context meter. The persisted
     -- file copy stays as the fallback for stock runtimes.
-    state.runtime:history(conv.id, function(events)
-      if events and #events > 0 then
-        require("ndsh.ui.chat").reset(conv.chat_buf)
-        for _, e in ipairs(events) do
-          conv:apply_event(e, true)
+    local function rebuild()
+      state.runtime:history(conv.id, function(events)
+        if events then
+          if #events > 0 then
+            require("ndsh.ui.chat").reset(conv.chat_buf)
+          end
+          -- The wire log is authoritative for plan mode: every transition
+          -- logs plan/mode, so no event means build mode. Never trust a
+          -- registry cache that outlived the wire session it came from.
+          conv.plan_active = nil
+          for _, e in ipairs(events) do
+            conv:apply_event(e, true)
+          end
         end
-      end
-      conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
-      persist_save()
-      conv:refresh_chrome()
-      -- Re-assert the recorded working directory (e.g. after /cwd) and its
-      -- sandbox write grant (grants are runtime-only per the sandbox
-      -- contract, so they must be re-registered after every resume).
-      if conv.cwd then
-        state.runtime:set_cwd(conv.id, conv.cwd, nil)
-        state.runtime:grant_writable_root(conv.id, conv.cwd, nil)
-      end
-      settle()
-    end)
+        conv:apply_op({ op = "notice", text = "session resumed — the agent remembers" })
+        persist_save()
+        conv:refresh_chrome()
+        -- Re-assert the recorded working directory (e.g. after /cwd) and its
+        -- sandbox write grant (grants are runtime-only per the sandbox
+        -- contract, so they must be re-registered after every resume).
+        if conv.cwd then
+          state.runtime:set_cwd(conv.id, conv.cwd, nil)
+          state.runtime:grant_writable_root(conv.id, conv.cwd, nil)
+        end
+        settle()
+      end)
+    end
+    -- Re-assert the conversation's recorded route before the replay: a
+    -- per-session pick sticks across runtimes instead of reverting to the
+    -- runtime default, and the selection lands in the history we read next.
+    -- The stock resume has already re-selected the initialize route (and the
+    -- live model/selection event has overwritten conv.route), so use the
+    -- separate desired route, never the observed one. Stock runtimes reject
+    -- the method and keep their resume route, which the replay then shows.
+    local want = conv.desired
+    if want then
+      local want_effort = conv.desired_effort
+      state.runtime:set_session_model(
+        conv.id,
+        want.provider,
+        want.model,
+        want_effort ~= "auto" and want_effort or nil,
+        function(rerr)
+          if not rerr then
+            log.info("resumed route", conv.id, want.provider, want.model, want_effort or "auto")
+          end
+          rebuild()
+        end
+      )
+    else
+      rebuild()
+    end
   end)
 end
 
@@ -647,16 +697,31 @@ function M._on_send(conv, text)
     vim.notify("ndsh: runtime not connected; use :NDSHRestart", vim.log.levels.WARN)
     return
   end
+  -- The conversation's route rides the query: wire-plus applies it to a
+  -- session opened by this prompt (first message) before its first step,
+  -- and re-asserting an existing route is a no-op. Stock runtimes ignore it.
+  local function route_for_wire()
+    local want = conv.desired or conv.route
+    if not want then
+      return nil
+    end
+    local effort = conv.desired_effort or conv.effort
+    return {
+      provider = want.provider,
+      model = want.model,
+      effort = effort ~= "auto" and effort or nil,
+    }
+  end
   if conv.resume_state == "detached" or conv.resume_state == "resuming" then
     -- Re-enter through session/resume first: a direct session/query would
     -- silently create a fresh wire session under the same id. The prompt
     -- sends once the resume settles (on the new id if it failed over).
     resume_conversation(conv, function()
-      state.runtime:send(conv.id, text)
+      state.runtime:send(conv.id, text, route_for_wire())
     end)
     return
   end
-  state.runtime:send(conv.id, text)
+  state.runtime:send(conv.id, text, route_for_wire())
 end
 
 ---Feed one session event to a conversation by wire session id.
@@ -1072,30 +1137,46 @@ function M.connect()
   end)
 end
 
----Switch provider/model/effort live when the runtime supports it
----(wire-plus session/set_model), restarting otherwise. cb fires when
----settled.
+---Apply a route to one conversation's local state (chrome + persistence).
+---@param conv table
+---@param provider string
+---@param model string
+---@param effort string|nil nil = adapter default ("auto")
+local function set_conv_route(conv, provider, model, effort)
+  conv.desired = { provider = provider, model = model }
+  conv.desired_effort = effort or "auto"
+  conv.route = { provider = provider, model = model }
+  conv.effort = effort or "auto"
+  conv:refresh_chrome()
+end
+
+---Switch the runtime default and every live session (wire-plus
+---session/set_model), restarting when the runtime lacks the extension.
+---Also persists the route on every conversation so detached sessions pick
+---it up when they resume. cb fires when settled.
 ---@param provider string
 ---@param model string
 ---@param effort string|nil
 ---@param cb fun()|nil
-local function switch_route(provider, model, effort, cb)
+local function switch_runtime_route(provider, model, effort, cb)
+  state.cfg.dsh.provider = provider
+  state.cfg.dsh.model = model
+  state.cfg.dsh.reasoning_effort = effort
+  require("ndsh.credentials").set_current(provider, model, state.cfg.store_path, effort)
+  local function apply_local()
+    for _, conv in ipairs(state.conversations) do
+      set_conv_route(conv, provider, model, effort)
+    end
+    persist_save()
+  end
   local rt = state.runtime
-  if rt and rt.state == "ready" then
+  if rt and rt.state == "ready" and rt:supports("session/set_model") then
     rt:set_model(provider, model, effort, function(err)
       if err then
-        -- Stock runtime: restart fallback.
+        apply_local()
         M.restart_session()
-        if cb then
-          cb()
-        end
-        return
-      end
-      -- Live: point every conversation's chrome at the new route now; the
-      -- wire's next request/context confirms it per session.
-      for _, conv in ipairs(state.conversations) do
-        conv.route = { provider = provider, model = model }
-        conv:refresh_chrome()
+      else
+        apply_local()
       end
       if cb then
         cb()
@@ -1103,22 +1184,101 @@ local function switch_route(provider, model, effort, cb)
     end)
     return
   end
+  apply_local()
   M.restart_session()
   if cb then
     cb()
   end
 end
 
+---Switch one conversation's route. A live wire session takes the
+---per-session path (the harness records the selection in that session's
+---log and resumes with it). A provisional session stores the route and the
+---first query applies it (session/query#route). A runtime without
+---wire-plus v0.5 degrades to a runtime-wide switch, with a notice.
+---@param conv table
+---@param provider string
+---@param model string
+---@param effort string|nil
+---@param cb fun()|nil
+local function switch_session_route(conv, provider, model, effort, cb)
+  local rt = state.runtime
+  local function unsupported()
+    vim.notify(
+      "ndsh: wire-plus v0.5.0 not loaded — switching runtime-wide (restart to enable per-session)",
+      vim.log.levels.WARN
+    )
+    switch_runtime_route(provider, model, effort, cb)
+  end
+  if not (rt and rt.state == "ready") then
+    -- No live runtime to switch on; save the pick and apply it on resume.
+    set_conv_route(conv, provider, model, effort)
+    persist_save()
+    if cb then
+      cb()
+    end
+    return
+  end
+  if not conv.wire_touched then
+    if rt:supports("session/query#route") then
+      set_conv_route(conv, provider, model, effort)
+      persist_save()
+      if cb then
+        cb()
+      end
+      return
+    end
+    return unsupported()
+  end
+  if not rt:supports("session/set_model#session") then
+    return unsupported()
+  end
+  if conv.resume_state ~= "live" then
+    resume_conversation(conv, function()
+      switch_session_route(conv, provider, model, effort, cb)
+    end)
+    return
+  end
+  rt:set_session_model(conv.id, provider, model, effort, function(err)
+    if err then
+      local msg = tostring(err.message or vim.inspect(err))
+      if msg:find("unknown DeepSeek Harness SDK runtime method", 1, true) then
+        return unsupported()
+      end
+      vim.notify("ndsh: model switch failed: " .. msg, vim.log.levels.ERROR)
+      if cb then
+        cb()
+      end
+      return
+    end
+    set_conv_route(conv, provider, model, effort)
+    persist_save()
+    if cb then
+      cb()
+    end
+  end)
+end
+
 ---Model picker (:NDSHModel): candidates are the active route, configured
 ---dsh.models entries, every connected provider's stored model, and one
 ---"other model…" entry per connected provider for switching to any model
----name without re-entering credentials. The selection persists and the
----runtime restarts on the new route (the SDK fixes provider/model at
----initialize, so switching means a new session).
-function M.select_model()
+---name without re-entering credentials.
+---
+---Without a bang the pick applies to the ACTIVE session only (wire-plus
+---session/set_model with sessionId); :NDSHModel! changes the runtime
+---default and every live session instead.
+---@param opts { runtime_wide: boolean|nil }|nil
+function M.select_model(opts)
   ensure_setup()
+  local conv = state.active
+  -- No open session: there is nothing per-session to target, so the pick
+  -- changes the default for new sessions (the pre-per-session behavior).
+  local runtime_wide = (type(opts) == "table" and opts.runtime_wide == true) or conv == nil
   local credentials = require("ndsh.credentials")
   local store = credentials.load(state.cfg.store_path)
+  local cur_route = not runtime_wide and (conv.desired or conv.route) or nil
+  local cur_provider = (cur_route and cur_route.provider) or state.cfg.dsh.provider
+  local cur_model = (cur_route and cur_route.model) or state.cfg.dsh.model
   local candidates, seen = {}, {}
   local function add(provider, model, label)
     if not provider or not model then
@@ -1133,7 +1293,7 @@ function M.select_model()
       provider = provider,
       model = model,
       label = label,
-      current = provider == state.cfg.dsh.provider and model == state.cfg.dsh.model,
+      current = provider == cur_provider and model == cur_model,
     }
   end
   add(state.cfg.dsh.provider, state.cfg.dsh.model)
@@ -1146,18 +1306,33 @@ function M.select_model()
     end
   end
   local function apply(provider, model)
-    credentials.set_current(provider, model, state.cfg.store_path, state.cfg.dsh.reasoning_effort)
-    state.cfg.dsh.provider = provider
-    state.cfg.dsh.model = model
     -- A model picked from discovery may not be declared on the pi-ai route
     -- yet; add it before the runtime switches to it.
     local routes = require("ndsh.routes")
     if routes.is_route(state.cfg, provider) then
       routes.ensure_model(state.cfg, provider, model)
     end
-    switch_route(provider, model, state.cfg.dsh.reasoning_effort, function()
+    if runtime_wide then
+      switch_runtime_route(provider, model, state.cfg.dsh.reasoning_effort, function()
+        vim.notify(
+          ("ndsh: default route is now %s / %s — all live sessions followed"):format(provider, model),
+          vim.log.levels.INFO
+        )
+      end)
+      return
+    end
+    local current_effort = conv.desired_effort or conv.effort
+    local effort
+    if current_effort == "auto" then
+      effort = nil
+    elseif current_effort then
+      effort = current_effort
+    else
+      effort = state.cfg.dsh.reasoning_effort
+    end
+    switch_session_route(conv, provider, model, effort, function()
       vim.notify(
-        ("ndsh: switched to %s / %s — sessions resume on the new route"):format(provider, model),
+        ("ndsh: %s now uses %s / %s"):format(conv.name, provider, model),
         vim.log.levels.INFO
       )
     end)
@@ -1219,13 +1394,17 @@ function M.select_model()
   end
 end
 
----Reasoning effort picker (:NDSHReasoning): effort is fixed at initialize
----like the model route, so switching restarts the runtime and sessions
----resume on the new effort. "auto" clears the override (server default).
-function M.select_reasoning_effort()
+---Reasoning effort picker (:NDSHReasoning). Without a bang the pick
+---applies to the active session only; :NDSHReasoning! changes the runtime
+---default and every live session. "auto" clears the override (adapter
+---default).
+---@param opts { runtime_wide: boolean|nil }|nil
+function M.select_reasoning_effort(opts)
   ensure_setup()
-  local credentials = require("ndsh.credentials")
-  local current = state.cfg.dsh.reasoning_effort or "auto"
+  local conv = state.active
+  local runtime_wide = (type(opts) == "table" and opts.runtime_wide == true) or conv == nil
+  local current = runtime_wide and (state.cfg.dsh.reasoning_effort or "auto")
+    or (conv.desired_effort or conv.effort or state.cfg.dsh.reasoning_effort or "auto")
   local items = {}
   for _, e in ipairs(state.cfg.dsh.reasoning_efforts) do
     items[#items + 1] = e
@@ -1233,11 +1412,21 @@ function M.select_reasoning_effort()
   items[#items + 1] = "auto"
   local function apply(choice)
     local effort = choice ~= "auto" and choice or nil
-    state.cfg.dsh.reasoning_effort = effort
-    credentials.set_current(state.cfg.dsh.provider, state.cfg.dsh.model, state.cfg.store_path, effort)
-    switch_route(state.cfg.dsh.provider, state.cfg.dsh.model, effort, function()
+    if runtime_wide then
+      switch_runtime_route(state.cfg.dsh.provider, state.cfg.dsh.model, effort, function()
+        vim.notify(
+          ("ndsh: default reasoning effort is %s — all live sessions followed"):format(choice),
+          vim.log.levels.INFO
+        )
+      end)
+      return
+    end
+    local want = conv.desired or conv.route
+    local provider = (want and want.provider) or state.cfg.dsh.provider
+    local model = (want and want.model) or state.cfg.dsh.model
+    switch_session_route(conv, provider, model, effort, function()
       vim.notify(
-        ("ndsh: reasoning effort %s — sessions resume on the new effort"):format(choice),
+        ("ndsh: %s reasoning effort is %s"):format(conv.name, choice),
         vim.log.levels.INFO
       )
     end)

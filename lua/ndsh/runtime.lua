@@ -56,11 +56,12 @@ function M.new(cfg, cb)
     cfg = cfg,
     cb = cb,
     state = "stopped",
-    queue = {}, ---@type { session_id: string, text: string }[] prompts before ready
+    queue = {}, ---@type { session_id: string, text: string, route: table|nil }[] prompts before ready
     resume_queue = {}, ---@type { session_id: string, cb: function }[] resumes before ready
     log = {}, ---@type string[] stderr ring buffer for :NDSHLog
     job = nil,
     protocol = nil,
+    caps = nil, ---@type { version: string, features: string[] }|nil wire-plus capability marker
   }, M)
 end
 
@@ -129,6 +130,7 @@ function M:start()
   -- touch the new protocol or state. stop() invalidates the generation.
   self.gen = (self.gen or 0) + 1
   local gen = self.gen
+  self.caps = nil
   set_state(self, "starting")
   -- Stored credentials for the active provider ride the process
   -- environment; static dsh.env entries merge underneath them.
@@ -187,7 +189,7 @@ function M:start()
   if self.cfg.dsh.max_tokens then
     init.maxTokens = self.cfg.dsh.max_tokens
   end
-  self.protocol:request("initialize", init, function(_, init_err)
+  self.protocol:request("initialize", init, function(result, init_err)
     if init_err then
       if self.state == "stopped" then
         return -- rejected by an intentional stop during shutdown; not a failure
@@ -196,11 +198,15 @@ function M:start()
       self.cb.on_notify("ndsh: initialize failed: " .. vim.inspect(init_err), vim.log.levels.ERROR)
       return
     end
+    if type(result) == "table" and type(result.ndshWirePlus) == "table" then
+      self.caps = result.ndshWirePlus
+      log.info("wire-plus", log.short({ version = self.caps.version, features = self.caps.features }))
+    end
     set_state(self, "ready")
     local queue = self.queue
     self.queue = {}
     for _, item in ipairs(queue) do
-      self:send(item.session_id, item.text)
+      self:send(item.session_id, item.text, item.route)
     end
     local resumes = self.resume_queue
     self.resume_queue = {}
@@ -210,22 +216,45 @@ function M:start()
   end)
 end
 
----Queue or send one user prompt on one wire session.
+---Whether the running wire-plus advertises an extension feature. Stock
+---runtimes (and older wire-plus versions) return false.
+---@param feature string
+---@return boolean
+function M:supports(feature)
+  if type(self.caps) ~= "table" or type(self.caps.features) ~= "table" then
+    return false
+  end
+  return vim.tbl_contains(self.caps.features, feature)
+end
+
+---Queue or send one user prompt on one wire session. `route` ({provider,
+---model, effort?}) rides the query when wire-plus supports per-session
+---routes, so the first step already uses the conversation's route; stock
+---runtimes ignore it and use the initialize route.
 ---@param session_id string
 ---@param text string
-function M:send(session_id, text)
+---@param route table|nil
+function M:send(session_id, text, route)
   if self.state == "error" or self.state == "stopped" then
     self.cb.on_notify("ndsh: runtime not running; use :NDSHRestart", vim.log.levels.WARN)
     return
   end
   if self.state ~= "ready" then
-    self.queue[#self.queue + 1] = { session_id = session_id, text = text }
+    self.queue[#self.queue + 1] = { session_id = session_id, text = text, route = route }
     return
   end
-  self.protocol:request("session/query", {
+  local params = {
     sessionId = session_id,
     contentBlocks = { { type = "text", text = text } },
-  }, function(_, err)
+  }
+  if route and route.provider and route.model and self:supports("session/query#route") then
+    params.provider = route.provider
+    params.model = route.model
+    if route.effort then
+      params.reasoningEffort = route.effort
+    end
+  end
+  self.protocol:request("session/query", params, function(_, err)
     if err then
       self.cb.on_notify("ndsh: prompt rejected: " .. vim.inspect(err), vim.log.levels.ERROR)
     end
@@ -268,20 +297,42 @@ function M:cancel(session_id, cb)
   end)
 end
 
----Fetch a session's wire event log (session/history, wire-plus extension).
----cb receives (events|nil, err).
+---Fetch a session's wire event log (session/history, wire-plus extension),
+---paging until the whole log is read. Truncating the replay would drop the
+---latest plan/model selections and rebuild stale chrome. cb receives
+---(events|nil, err).
 ---@param session_id string
 ---@param cb fun(events: table[]|nil, err: table|nil)
 function M:history(session_id, cb)
   if self.state ~= "ready" then
     return cb(nil, { message = "runtime not ready" })
   end
-  self.protocol:request("session/history", { sessionId = session_id, offset = 0, limit = 1000 }, function(result, err)
-    if err then
-      return cb(nil, err)
+  local all = {}
+  local function fetch(offset, pages)
+    if self.state ~= "ready" or not self.protocol then
+      return cb(all)
     end
-    cb(result and result.events or nil)
-  end)
+    self.protocol:request("session/history", {
+      sessionId = session_id,
+      offset = offset,
+      limit = 500,
+    }, function(result, err)
+      if err then
+        return cb(nil, err)
+      end
+      local events = (result and result.events) or {}
+      vim.list_extend(all, events)
+      local total = result and result.total or 0
+      local next_offset = offset + #events
+      -- Stop on the last page, an empty page (defensive), or an absurd
+      -- page count so a broken server cannot spin forever.
+      if #events == 0 or next_offset >= total or pages >= 100 then
+        return cb(all)
+      end
+      fetch(next_offset, pages + 1)
+    end)
+  end
+  fetch(0, 0)
 end
 
 ---Set a session's working directory on the wire
@@ -324,6 +375,18 @@ function M:grant_writable_root(session_id, directory, cb)
   end)
 end
 
+---Session/set_model params for one route.
+---@param provider string
+---@param model string
+---@param effort string|nil
+local function model_params(provider, model, effort)
+  local params = { provider = provider, model = model }
+  if effort then
+    params.reasoningEffort = effort
+  end
+  return params
+end
+
 ---Switch the runtime route live (session/set_model, wire-plus extension):
 ---updates the server default and re-selects on every live agent. A stock
 ---runtime rejects the method; callers fall back to a restart.
@@ -338,10 +401,30 @@ function M:set_model(provider, model, effort, cb)
     end
     return
   end
-  local params = { provider = provider, model = model }
-  if effort then
-    params.reasoningEffort = effort
+  self.protocol:request("session/set_model", model_params(provider, model, effort), function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
+---Switch one live session's route (session/set_model with sessionId,
+---wire-plus v0.5+). Leaves the server default and every other session
+---untouched.
+---@param session_id string
+---@param provider string
+---@param model string
+---@param effort string|nil
+---@param cb fun(err: table|nil)|nil
+function M:set_session_model(session_id, provider, model, effort, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
   end
+  local params = model_params(provider, model, effort)
+  params.sessionId = session_id
   self.protocol:request("session/set_model", params, function(_, err)
     if cb then
       cb(err)

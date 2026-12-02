@@ -21,9 +21,15 @@ seq = 0
 # Per-session plan mode, toggled by bare /plan like the real runtime.
 plan_state = {}
 
-# Sessions opened this process (query or resume); set_model broadcasts the
-# new route to them.
+# Sessions opened this process (query or resume); set_model without a
+# sessionId re-routes them all.
 live_sessions = set()
+
+# Route per session (provider, model, effort), set by initialize, a query
+# carrying a per-session route, or set_model. The real harness records the
+# selection in the session log; the fake keeps it in memory.
+default_route = ("fake", "fake-v1", None)
+session_routes = {}
 
 STORE = os.environ.get("FAKE_DSH_STORE")
 
@@ -84,24 +90,42 @@ def history_of(session_id):
     return events
 
 
+def recorded_route(session_id):
+    """Last model/selection in the session log, like the real projection."""
+    route = None
+    for ev in history_of(session_id):
+        if ev["type"] == "model/selection":
+            d = ev["data"]
+            route = (d["provider"], d["model"], d.get("reasoningEffort"))
+    return route
+
+
 def text_block(text):
     return [{"type": "text", "text": text}]
 
 
-def run_query(msg):
+def run_query(msg, explicit_route=None):
     params = msg["params"]
     session_id = params["sessionId"]
     live_sessions.add(session_id)
     text = "".join(b.get("text", "") for b in params["contentBlocks"])
+    route = explicit_route or session_routes.get(session_id) or default_route
+    provider, model, effort = route
 
     send({"jsonrpc": "2.0", "id": msg["id"], "result": {"kind": "prompt", "messageId": "m-1"}})
     notify("session.status", {"sessionId": session_id, "status": "running"})
+    if explicit_route is not None:
+        # wire-plus applies the route to the session before the query.
+        selection = {"provider": provider, "model": model}
+        if effort:
+            selection["reasoningEffort"] = effort
+        event(session_id, "model/selection", selection)
     event(session_id, "turn/start", {"turn": 1})
     event(session_id, "user/message", {
         "content": text_block(text), "source": {"kind": "user"},
     })
     event(session_id, "request/context", {
-        "provider": "fake", "model": "fake-v1", "contextWindow": 128000,
+        "provider": provider, "model": model, "contextWindow": 128000,
     })
     if text.startswith("/plan"):
         # Bare /plan only enters plan mode; /plan off leaves. Matches the
@@ -181,6 +205,7 @@ def run_query(msg):
 
 
 def main():
+    global default_route
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -190,6 +215,12 @@ def main():
             continue
         method = msg["method"]
         if method == "initialize":
+            p = msg.get("params") or {}
+            default_route = (
+                p.get("provider") or "fake",
+                p.get("model") or "fake-v1",
+                p.get("reasoningEffort"),
+            )
             if STORE:
                 # One line per process boot: tests count them to detect
                 # runtime restarts.
@@ -197,16 +228,45 @@ def main():
                     f.write("boot\n")
             send({
                 "jsonrpc": "2.0", "id": msg["id"],
-                "result": {"serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"}},
+                "result": {
+                    "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
+                    "ndshWirePlus": {
+                        "version": "0.5.0",
+                        "features": [
+                            "session/cancel", "session/history",
+                            "session/grant-writable-root", "session/set_model",
+                            "session/set_model#session", "session/query#route",
+                        ],
+                    },
+                },
             })
         elif method == "session/query":
-            mark_known(msg["params"]["sessionId"])
+            p = msg["params"]
+            sid = p["sessionId"]
+            mark_known(sid)
+            explicit = None
+            if "provider" in p or "model" in p or "reasoningEffort" in p:
+                explicit = (p.get("provider"), p.get("model"), p.get("reasoningEffort"))
+                session_routes[sid] = explicit
             time.sleep(0.05)
-            run_query(msg)
+            run_query(msg, explicit)
         elif method == "session/resume":
             sid = msg["params"]["sessionId"]
             if sid.startswith("persisted-") or sid in known_sessions():
                 live_sessions.add(sid)
+                # The stock SDK server re-selects its initialize route when
+                # it reopens a session; wire-plus clients re-apply their own
+                # recorded route right after. Emulate the first half so the
+                # persistence path is exercised.
+                previous = recorded_route(sid)
+                if previous != default_route:
+                    session_routes[sid] = default_route
+                    selection = {"provider": default_route[0], "model": default_route[1]}
+                    if default_route[2]:
+                        selection["reasoningEffort"] = default_route[2]
+                    event(sid, "model/selection", selection)
+                else:
+                    session_routes[sid] = previous
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             else:
                 send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": "unknown session"}})
@@ -221,11 +281,28 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
         elif method == "session/set_model":
             p = msg["params"]
+            sid = p.get("sessionId")
+            if sid is not None and sid not in live_sessions:
+                send({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": -32602, "message": 'unknown session "%s"' % sid,
+                }})
+                continue
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
-            # Confirm the new route on every live session, like the wire's
-            # request/context does on the next request.
-            for sid in live_sessions:
-                event(sid, "request/context", {
+            effort = p.get("reasoningEffort")
+            if sid is None:
+                default_route = (p["provider"], p["model"], effort)
+                targets = list(live_sessions)
+            else:
+                targets = [sid]
+            for target in targets:
+                session_routes[target] = (p["provider"], p["model"], effort)
+                selection = {"provider": p["provider"], "model": p["model"]}
+                if effort:
+                    selection["reasoningEffort"] = effort
+                event(target, "model/selection", selection)
+                # Confirm the new route on the next request, like the real
+                # request/context event.
+                event(target, "request/context", {
                     "provider": p["provider"], "model": p["model"], "contextWindow": 128000,
                 })
         elif method == "session/history":

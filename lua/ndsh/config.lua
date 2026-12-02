@@ -69,8 +69,8 @@ M.defaults = {
     --- Extra routes offered by :NDSHModel, e.g.
     --- { provider = "anthropic", model = "claude-sonnet-4-5", label = "Claude Sonnet" }.
     models = {}, ---@type table[]
-    --- Reasoning effort sent at initialize; nil = server default. Switch it
-    --- with :NDSHReasoning (restarts the runtime, like the model route).
+    --- Reasoning effort sent at initialize; nil = adapter default. Switch it
+    --- live with :NDSHReasoning (per session; :NDSHReasoning! for the default).
     reasoning_effort = nil, ---@type string|nil
     --- Effort levels offered by :NDSHReasoning; ids are adapter-owned (the
     --- DeepSeek adapter supports off/low/high/max).

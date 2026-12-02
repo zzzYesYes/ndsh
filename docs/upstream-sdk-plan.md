@@ -13,8 +13,9 @@ SDK, and the wire docs in the same PR.
    selection (Web UI, ACP `session/set_config_option`), but the SDK binds
    provider/model at `initialize`. Add e.g. `session/set_model` to
    `HarnessSdkRequestMap`, recording the Session selection effective at the
-   next step. Unblocks: `:NDSHModel` as a live switch with conversation
-   continuity (today it restarts the runtime).
+   next step. **Solved downstream in wire-plus v0.5** (`session/set_model`
+   with an optional sessionId, plus a route on `session/query`), so
+   `:NDSHModel` switches live and per session today.
 2. **Session history read.** No wire method returns a session's committed
    events, so a resumed session's history is invisible to clients. Add
    e.g. `session/history` (paged event read). Unblocks: transcript rebuild
@@ -54,6 +55,7 @@ SDK, and the wire docs in the same PR.
 
 ## Until then
 
-- Model switching restarts the runtime (`:NDSHModel`), losing live context.
+- Model switching is live per session via wire-plus; stock runtimes still
+  restart the runtime (`:NDSHModel`).
 - Resume renders a notice instead of the historical transcript.
 - Assistant output renders per committed message, not per token.

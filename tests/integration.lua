@@ -66,6 +66,8 @@ ndsh.setup({
   dsh = {
     auto_connect = true,
     cmd = { "python3", vim.fn.getcwd() .. "/tests/fixtures/fake_dsh.py" },
+    provider = "fake",
+    model = "fake-v1",
     -- File-backed wire-session store: the restarted runtime process resumes
     -- sessions the previous one created, like real dsh's on-disk store.
     env = { FAKE_DSH_STORE = store_dir .. "/wire_sessions" },
@@ -386,8 +388,13 @@ ndsh.setup({
   dsh = {
     auto_connect = true,
     cmd = { "python3", vim.fn.getcwd() .. "/tests/fixtures/fake_dsh.py" },
+    provider = "fake",
+    model = "fake-v1",
     env = { FAKE_DSH_STORE = store_dir .. "/wire_sessions" },
-    models = { { provider = "fake", model = "fake-v2" } },
+    models = {
+      { provider = "fake", model = "fake-v2" },
+      { provider = "fake", model = "fake-v3" },
+    },
   },
 })
 vim.ui.select = function(items, _, on_choice)
@@ -481,6 +488,132 @@ end
 ndsh.sessions()
 check("navigator returns to chat 1", vim.fn.bufwinid(chat_buf) ~= -1)
 
+local function switch_session(name)
+  vim.ui.select = function(items, _, on_choice)
+    for i, item in ipairs(items) do
+      if item.name == name then
+        on_choice(item, i)
+        return
+      end
+    end
+    on_choice(nil, nil)
+  end
+  ndsh.sessions()
+end
+
+-- 6m. Per-session switching: :NDSHModel/:NDSHReasoning touched only the
+-- active session; other live sessions keep their own route and effort.
+switch_session("named-test")
+check(
+  "other session keeps the runtime model",
+  winbar_text(visible_input_win()):find("fake%-v1") ~= nil
+)
+check(
+  "other session keeps the runtime effort",
+  winbar_text(visible_input_win()):find("auto", 1, true) ~= nil
+)
+switch_session("integration hello")
+check(
+  "switched session keeps its model",
+  winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+)
+check(
+  "switched session keeps its effort",
+  winbar_text(visible_input_win()):find("high", 1, true) ~= nil
+)
+
+local reg = require("ndsh.persist").load(require("ndsh.config").resolve({
+  store_path = store_dir .. "/credentials.json",
+}))
+local hello_entry
+for _, e in ipairs(reg) do
+  if e.name == "integration hello" then
+    hello_entry = e
+  end
+end
+check(
+  "registry records the per-session route",
+  hello_entry ~= nil and hello_entry.route ~= nil and hello_entry.route.model == "fake-v2"
+)
+check("registry records the per-session effort", hello_entry ~= nil and hello_entry.effort == "high")
+
+-- 6n. Route and effort survive a runtime restart: the registry re-applies
+-- them after the stock resume re-selects the initialize route.
+local boots_restart = #vim.fn.readfile(boots_file)
+ndsh.restart_session()
+local ready_again = vim.wait(20000, function()
+  return has_status(visible_input_win(), "idle")
+end, 100)
+check(
+  "runtime restarted for route persistence",
+  ready_again and #vim.fn.readfile(boots_file) == boots_restart + 1
+)
+ndsh._on_send("route persistence")
+local persisted_turn = vim.wait(20000, function()
+  return chat_text():find("FAKE%-OUTRO: route persistence") ~= nil
+end, 100)
+check("prompt after restart renders", persisted_turn)
+check(
+  "per-session model survives restart",
+  winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+)
+check(
+  "per-session effort survives restart",
+  winbar_text(visible_input_win()):find("high", 1, true) ~= nil
+)
+
+-- 6o. The bang variants change the runtime default and every live session.
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item.model == "fake-v3" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_model({ runtime_wide = true })
+local wide = vim.wait(10000, function()
+  return winbar_text(visible_input_win()):find("fake%-v3") ~= nil
+end, 100)
+check("bang switch applies to the active session", wide)
+switch_session("named-test")
+check(
+  "bang switch applies to other live sessions",
+  winbar_text(visible_input_win()):find("fake%-v3") ~= nil
+)
+switch_session("integration hello")
+
+-- 6p. A route picked before the first message rides the first query
+-- (session/query#route); the request/context confirms it on the wire.
+ndsh.new_session("provisional-route")
+local prov_buf = find_chat_buf()
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item.model == "fake-v2" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_model()
+check(
+  "provisional winbar shows the picked model",
+  winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+)
+ndsh._on_send("first route")
+local first_route = vim.wait(10000, function()
+  local text = table.concat(vim.api.nvim_buf_get_lines(prov_buf, 0, -1, false), "\n")
+  return text:find("FAKE%-OUTRO: first route") ~= nil
+end, 100)
+check("provisional first message renders", first_route)
+check(
+  "first query applied the picked route",
+  winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+)
+switch_session("integration hello")
+
 -- 6b. Persistence: a stored session restores detached and resumes on
 -- activation; deletion removes it everywhere.
 vim.ui.select = function(items, _, on_choice)
@@ -514,8 +647,8 @@ for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
   end
 end
 check(
-  "restored session keeps its last known mode",
-  old_input_win ~= nil and winbar_text(old_input_win):find("NDSHModePlanActive", 1, true) ~= nil
+  "resumed session uses build mode when the log has no plan selection",
+  old_input_win ~= nil and winbar_text(old_input_win):find("NDSHModePlanInactive", 1, true) ~= nil
 )
 ndsh._on_send("resumed talk")
 local served = vim.wait(10000, function()

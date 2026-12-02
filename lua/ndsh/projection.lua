@@ -98,6 +98,31 @@ function M.project(event, replay)
       ops[#ops + 1] = { op = "usage", input = d.usage.inputTokens, output = d.usage.outputTokens }
     end
     return ops
+  elseif t == "model/selection" then
+    -- A per-session route choice (live switch or a first-prompt route).
+    -- The harness applies it to the next step; the winbar follows at once.
+    -- Absent effort is an explicit adapter default ("auto").
+    if type(d.provider) ~= "string" or type(d.model) ~= "string" then
+      return {}
+    end
+    return {
+      { op = "route", provider = d.provider, model = d.model, effort = d.reasoningEffort, effort_set = true },
+    }
+  elseif t == "request/header" then
+    -- The exact route a request used, including the effort the adapter
+    -- defaulted. This is the authoritative post-resume chrome.
+    local header = d.header or {}
+    local c = header.config or {}
+    if type(c.provider) ~= "string" or type(c.model) ~= "string" then
+      return {}
+    end
+    local effort = c.reasoningEffort
+    if type(header.adapterDefaults) == "table" and header.adapterDefaults.reasoningEffort == true then
+      effort = nil
+    end
+    return {
+      { op = "route", provider = c.provider, model = c.model, effort = effort, effort_set = true },
+    }
   elseif t == "request/context" then
     -- Route metadata, logged when route or capacity changes; carries the
     -- model's advertised context window for the usage meter.
