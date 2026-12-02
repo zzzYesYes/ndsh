@@ -59,6 +59,7 @@ ndsh defines no keybindings on its own — bind the actions you want via
 
 ```lua
 opts = {
+  markdown_highlight = "syntax", -- "syntax" (lazy) or "treesitter" (richer)
   keys = {
     toggle = "<leader>ant",      -- open/close the panel
     sessions = "<leader>ans",    -- session navigator (<C-d> deletes an entry)

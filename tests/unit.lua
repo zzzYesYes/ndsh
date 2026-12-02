@@ -390,6 +390,15 @@ do
   local config = require("ndsh.config")
   local Conversation = require("ndsh.conversation")
   local cfg = config.resolve({ restore = "scratch" })
+  check("markdown_highlight defaults to syntax", cfg.markdown_highlight == "syntax")
+  check(
+    "markdown_highlight accepts treesitter",
+    pcall(config.resolve, { markdown_highlight = "treesitter" })
+  )
+  check(
+    "markdown_highlight rejects unknown modes",
+    not pcall(config.resolve, { markdown_highlight = "auto" })
+  )
   local frames = { "|", "/", "-", "\\" }
   local frame_idx = 1
   local conv = Conversation.new(cfg, { id = "unit-1", name = "unit" }, {
@@ -416,6 +425,36 @@ do
   winbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
   check("idle restores word status", winbar:find(" ndsh · idle", 1, true) ~= nil)
   conv:hide()
+end
+
+-- Markdown highlighter modes: syntax is lazy legacy markdown; treesitter is
+-- opt-in (with a syntax fallback when the parser is unavailable).
+do
+  local chat = require("ndsh.ui.chat")
+  local syntax_buf = chat.create({}, "unit-md-syntax", "syntax")
+  check(
+    "syntax mode enables legacy markdown",
+    vim.api.nvim_get_option_value("syntax", { buf = syntax_buf }) == "markdown"
+  )
+  check(
+    "syntax mode leaves treesitter off",
+    not (vim.treesitter.highlighter and vim.treesitter.highlighter.active[syntax_buf])
+  )
+  local ts_buf = chat.create({}, "unit-md-ts", "treesitter")
+  local parser_ok = pcall(vim.treesitter.language.add, "markdown")
+  if parser_ok then
+    check(
+      "treesitter mode attaches the highlighter",
+      vim.treesitter.highlighter and vim.treesitter.highlighter.active[ts_buf] ~= nil
+    )
+  else
+    check(
+      "missing parser falls back to syntax",
+      vim.api.nvim_get_option_value("syntax", { buf = ts_buf }) == "markdown"
+    )
+  end
+  vim.api.nvim_buf_delete(syntax_buf, { force = true })
+  vim.api.nvim_buf_delete(ts_buf, { force = true })
 end
 
 -- Session registry persistence roundtrip.

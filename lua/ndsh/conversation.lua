@@ -76,7 +76,7 @@ end
 
 function M:ensure_buffers()
   if not (self.chat_buf and vim.api.nvim_buf_is_valid(self.chat_buf)) then
-    self.chat_buf = chat.create(self.cfg.keys, self.id)
+    self.chat_buf = chat.create(self.cfg.keys, self.id, self.cfg.markdown_highlight)
   end
   if not (self.input_buf and vim.api.nvim_buf_is_valid(self.input_buf)) then
     self.input_buf = input.create(self.cfg, function(text)

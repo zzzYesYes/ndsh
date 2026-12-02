@@ -49,6 +49,13 @@ M.defaults = {
   --- Persist the session registry (sessions.json beside the store) so
   --- conversations resume after nvim restarts.
   persist_sessions = true,
+  --- Transcript markdown highlighter:
+  ---   "syntax"     legacy markdown syntax, lazily highlighted by viewport
+  ---                (no full-buffer parse; consistent across all sessions)
+  ---   "treesitter" richer treesitter markdown, but attaching it parses the
+  ---                whole transcript once — a ~0.5s hitch when resuming a
+  ---                very large session. Live growth stays incremental.
+  markdown_highlight = "syntax", ---@type "syntax"|"treesitter"
   --- dsh runtime connection.
   dsh = {
     --- Explicit runtime argv; nil resolves an installed `dsh`, then the
@@ -208,6 +215,12 @@ function M.resolve(opts)
       or cfg.restore == "scratch"
       or type(cfg.restore) == "function",
     "ndsh: restore must be 'quit', 'dashboard', 'scratch' or a function"
+  )
+  assert(
+    cfg.markdown_highlight == "syntax" or cfg.markdown_highlight == "treesitter",
+    ("ndsh: markdown_highlight must be 'syntax' or 'treesitter', got %q"):format(
+      tostring(cfg.markdown_highlight)
+    )
   )
   return cfg
 end

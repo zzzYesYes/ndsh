@@ -50,9 +50,12 @@ the wire session's durable event log (`session/history`) — real events
 replayed through the real projection, restoring folds, tool states, plan
 mode, and the context meter; the file copy stays as the instant path
 (navigator preview) and the stock-runtime fallback. Replay suspends
-markdown parsing and creates folds once at the end; transcripts over 6000
-lines use legacy markdown syntax instead of a full-buffer treesitter parse,
-so large sessions resume fast and stay styled.
+markdown parsing and creates folds once at the end, so large sessions
+resume fast. The transcript highlighter is fixed for the conversation's
+lifetime by `markdown_highlight`: `"syntax"` (default) uses lazy legacy
+markdown, while `"treesitter"` is richer but parses the whole transcript
+when attached — a one-time hitch on very large resumes, not a mid-session
+switch.
 
 ## Transcript navigation
 
@@ -205,6 +208,7 @@ captured stderr.
 | `restore` | `"quit"` | takeover-close behavior: `"quit"` \| `"dashboard"` \| `"scratch"` \| `fun(win)` |
 | `store_path` | nil | credentials/session store location |
 | `persist_sessions` | `true` | registry + transcripts survive restarts |
+| `markdown_highlight` | `"syntax"` | `"syntax"` lazy legacy markdown, or `"treesitter"` richer but with a full-buffer parse on attach |
 | `dsh.cmd` | nil | explicit runtime argv |
 | `dsh.auto_connect` | `true` | connect at plugin load |
 | `dsh.provider` / `dsh.model` | deepseek | active route |

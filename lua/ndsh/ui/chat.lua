@@ -96,11 +96,32 @@ local function fold_range(buf, first, last)
   end)
 end
 
+---Apply the conversation's configured markdown highlighter. Treesitter is
+---richer but parses the whole transcript when attached; legacy syntax is
+---lazy by viewport. The mode is fixed for the conversation's lifetime.
+---@param buf integer
+local function start_highlighting(buf)
+  local s = state(buf)
+  if s.highlight == "treesitter" then
+    if vim.treesitter.highlighter and vim.treesitter.highlighter.active[buf] then
+      return
+    end
+    if not pcall(vim.treesitter.start, buf, "markdown") then
+      -- Parser missing: fall back to the runtime's markdown syntax.
+      pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
+    end
+  else
+    pcall(vim.treesitter.stop, buf)
+    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
+  end
+end
+
 ---Create the chat buffer and its buffer-local conveniences.
 ---@param keys table|nil cfg.keys for optional tab navigation maps
 ---@param suffix string unique name suffix (conversation id)
+---@param highlight "syntax"|"treesitter"|nil markdown highlighter
 ---@return integer buf
-function M.create(keys, suffix)
+function M.create(keys, suffix, highlight)
   M._ns = M._ns or vim.api.nvim_create_namespace("ndsh")
   vim.api.nvim_set_hl(0, "NDSHUserHeader", { link = "Title", default = true })
   vim.api.nvim_set_hl(0, "NDSHAssistantHeader", { link = "Comment", default = true })
@@ -122,10 +143,13 @@ function M.create(keys, suffix)
   -- Named (uniquely per conversation), so :edit in the pane cannot reuse
   -- this buffer for a file.
   vim.api.nvim_buf_set_name(buf, "ndsh://chat/" .. suffix)
-  if not pcall(vim.treesitter.start, buf, "markdown") then
-    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
-  end
-  states[buf] = { empty = true, msg_open = false, tools = {} }
+  states[buf] = {
+    empty = true,
+    msg_open = false,
+    tools = {},
+    highlight = highlight or "syntax",
+  }
+  start_highlighting(buf)
 
   vim.keymap.set("n", "q", function()
     require("ndsh").close()
@@ -363,12 +387,14 @@ function M.begin_replay(buf)
   s.replaying = true
   s.pending_folds = {}
   pcall(vim.treesitter.stop, buf)
+  -- Do not let legacy syntax chase the replayed buffer either; the chosen
+  -- highlighter is applied once in end_replay.
+  pcall(vim.api.nvim_set_option_value, "syntax", "", { buf = buf })
 end
 
----Leave history-replay mode: create the queued folds once and re-enable
----markdown highlighting only for transcripts small enough that parsing is
----cheap. Large sessions stay plain text; the writer's extmarks still carry
----the header/tool/reasoning colors.
+---Leave history-replay mode: create the queued folds once and apply the
+---conversation's configured highlighter. The writer's extmarks still carry
+---the header/tool/reasoning colors in either mode.
 ---@param buf integer
 function M.end_replay(buf)
   local s = state(buf)
@@ -383,17 +409,7 @@ function M.end_replay(buf)
       end
     end)
   end
-  if vim.api.nvim_buf_line_count(buf) <= 6000 then
-    if not pcall(vim.treesitter.start, buf, "markdown") then
-      -- Parser missing: fall back to the runtime's markdown syntax.
-      pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
-    end
-  else
-    -- Full-buffer treesitter parsing of a huge replay is a visible hitch.
-    -- Legacy markdown syntax highlights lazily by viewport, so the style
-    -- comes back without the one-time parse.
-    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
-  end
+  start_highlighting(buf)
 end
 
 ---Restore a persisted transcript into an empty chat buffer (the registry
@@ -405,13 +421,6 @@ function M.restore(buf, lines)
   local s = state(buf)
   if not s.empty then
     return
-  end
-  -- A large persisted transcript is about to be wiped and rebuilt from wire
-  -- history anyway; do not pay for markdown parsing it first. Legacy syntax
-  -- still gives the transcript its markdown style.
-  if #lines > 6000 then
-    pcall(vim.treesitter.stop, buf)
-    pcall(vim.api.nvim_set_option_value, "syntax", "markdown", { buf = buf })
   end
   append_lines(buf, lines)
   for i, line in ipairs(lines) do

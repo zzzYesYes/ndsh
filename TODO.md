@@ -53,7 +53,7 @@ in `docs/features.md`; wire-level gaps and their rationale live in
    usable rc lands; re-verify the wire-plus patch and the action-card/fence
    rendering after the bump.
 
-## Perf: resume replay (fix in tree, verify + decide highlighting)
+## Perf: resume replay (fixed)
 
 - **History replay pinned the cursor after every event.** Resuming
   `ndsh-6-5537` spent **91 s** between the last `session/history` response
@@ -62,17 +62,18 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   events through the real writer took **6.0 s** with the per-event
   `nvim_win_set_cursor` and **0.10 s** without it; with treesitter attached
   and a change pending, one `nvim_win_set_cursor` costs **17–66 ms** (vs
-  0.01 ms for `vim.fn.cursor()`), so the pin dominated. The tree now brackets
-  replay with `chat.begin_replay`/`end_replay` (treesitter suspended, folds
-  queued), skips the pin and chrome in `apply_event`, and scrolls once at the
-  end; replaying the full 1.4k events through the new writer measures
-  **25 ms** with 369 folds. Verify on the next restart.
-- **Large transcripts use legacy markdown syntax.** `end_replay` and
-  `restore` keep treesitter off above 6000 lines but set `syntax=markdown`,
-  so the style is back without a full-buffer parse (a forced 17.5k-line
-  treesitter parse measures ~520 ms). Header/tool extmarks still take
-  precedence on their lines. Revisit only if inline treesitter markdown is
-  missed enough to justify a deferred full parse.
+  0.01 ms for `vim.fn.cursor()`), so the pin dominated.
+- The tree now brackets replay with `chat.begin_replay`/`end_replay`
+  (treesitter suspended, folds queued), skips the pin and chrome in
+  `apply_event`, and scrolls once at the end. Verified on the repaired
+  session: **3.9 s** end-to-end (runtime boot + resume + history), 18,973
+  lines, 452 folds; the raw replay measured **25 ms**.
+- **Markdown highlighting is a global config choice.** `markdown_highlight`
+  defaults to `"syntax"`: legacy markdown, highlighted lazily by viewport.
+  `"treesitter"` is opt-in and richer, but attaching it parses the whole
+  transcript once (~520 ms on 17.5k lines) — a hitch on large resumes, not a
+  mid-session switch. Live growth is incremental in either mode. Header/tool
+  extmarks are independent of the choice.
 
 ## QoL backlog (investigated, not scheduled)
 
