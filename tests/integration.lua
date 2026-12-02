@@ -584,6 +584,50 @@ check(
 )
 switch_session("integration hello")
 
+-- 6o'. A runtime-wide effort switch preserves each session's model: only
+-- the effort changes, never the per-session route.
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item.model == "fake-v2" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_model()
+check(
+  "session model switched back for the effort test",
+  vim.wait(5000, function()
+    return winbar_text(visible_input_win()):find("fake%-v2") ~= nil
+  end, 100)
+)
+
+vim.ui.select = function(items, _, on_choice)
+  for i, item in ipairs(items) do
+    if item == "high" then
+      on_choice(item, i)
+      return
+    end
+  end
+  on_choice(nil, nil)
+end
+ndsh.select_reasoning_effort({ runtime_wide = true })
+check(
+  "runtime-wide effort keeps the active session's model",
+  vim.wait(10000, function()
+    local bar = winbar_text(visible_input_win())
+    return bar:find("fake%-v2") ~= nil and bar:find("high", 1, true) ~= nil
+  end, 100)
+)
+switch_session("named-test")
+check(
+  "runtime-wide effort keeps other session models",
+  winbar_text(visible_input_win()):find("fake%-v3") ~= nil
+    and winbar_text(visible_input_win()):find("high", 1, true) ~= nil
+)
+switch_session("integration hello")
+
 -- 6p. A route picked before the first message rides the first query
 -- (session/query#route); the request/context confirms it on the wire.
 ndsh.new_session("provisional-route")

@@ -1191,6 +1191,65 @@ local function switch_runtime_route(provider, model, effort, cb)
   end
 end
 
+---Switch the reasoning effort runtime-wide WITHOUT changing per-session
+---models: update the default for sessions created later, then re-select
+---each live session's own route with the new effort. Routers without the
+---0.5.1 default setter fall back to the route-wide switch.
+---@param effort string|nil
+---@param cb fun()|nil
+local function switch_runtime_effort(effort, cb)
+  local provider = state.cfg.dsh.provider
+  local model = state.cfg.dsh.model
+  state.cfg.dsh.reasoning_effort = effort
+  require("ndsh.credentials").set_current(provider, model, state.cfg.store_path, effort)
+  local function apply_local()
+    for _, conv in ipairs(state.conversations) do
+      conv.desired_effort = effort or "auto"
+      conv.effort = effort or "auto"
+      conv:refresh_chrome()
+    end
+    persist_save()
+  end
+  local rt = state.runtime
+  if not (rt and rt.state == "ready"
+      and rt:supports("session/set_default_model")
+      and rt:supports("session/set_model#session")) then
+    return switch_runtime_route(provider, model, effort, cb)
+  end
+  rt:set_default_model(provider, model, effort, function(err)
+    if err then
+      apply_local()
+      M.restart_session()
+      if cb then
+        cb()
+      end
+      return
+    end
+    apply_local()
+    local log = require("ndsh.log")
+    local pending = 1
+    local function done()
+      pending = pending - 1
+      if pending == 0 and cb then
+        cb()
+      end
+    end
+    for _, conv in ipairs(state.conversations) do
+      local want = conv.desired or conv.route
+      if want and conv.resume_state == "live" and conv.wire_touched then
+        pending = pending + 1
+        rt:set_session_model(conv.id, want.provider, want.model, effort, function(serr)
+          if serr then
+            log.warn("effort switch failed for", conv.id, log.short(serr))
+          end
+          done()
+        end)
+      end
+    end
+    done()
+  end)
+end
+
 ---Switch one conversation's route. A live wire session takes the
 ---per-session path (the harness records the selection in that session's
 ---log and resumes with it). A provisional session stores the route and the
@@ -1413,9 +1472,9 @@ function M.select_reasoning_effort(opts)
   local function apply(choice)
     local effort = choice ~= "auto" and choice or nil
     if runtime_wide then
-      switch_runtime_route(state.cfg.dsh.provider, state.cfg.dsh.model, effort, function()
+      switch_runtime_effort(effort, function()
         vim.notify(
-          ("ndsh: default reasoning effort is %s — all live sessions followed"):format(choice),
+          ("ndsh: default reasoning effort is %s — every session follows it"):format(choice),
           vim.log.levels.INFO
         )
       end)

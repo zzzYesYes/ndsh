@@ -78,7 +78,9 @@ old route and the next turn uses the new one. A route picked before the
 first message rides that first query, so the first step already uses it.
 
 With a bang (`:NDSHModel!` / `:NDSHReasoning!`), or with no session open,
-the pick changes the runtime default and every live session instead.
+the pick changes the runtime default and every live session instead. A
+bang model switch moves every session to that model; a bang effort switch
+changes only the effort, preserving each session's model.
 
 Per-session routes and efforts survive nvim restarts: ndsh persists them in
 the session registry and re-applies them after resume (the stock resume

@@ -231,11 +231,12 @@ def main():
                 "result": {
                     "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
                     "ndshWirePlus": {
-                        "version": "0.5.0",
+                        "version": "0.5.1",
                         "features": [
                             "session/cancel", "session/history",
                             "session/grant-writable-root", "session/set_model",
-                            "session/set_model#session", "session/query#route",
+                            "session/set_model#session", "session/set_default_model",
+                            "session/query#route",
                         ],
                     },
                 },
@@ -305,6 +306,10 @@ def main():
                 event(target, "request/context", {
                     "provider": p["provider"], "model": p["model"], "contextWindow": 128000,
                 })
+        elif method == "session/set_default_model":
+            p = msg["params"]
+            default_route = (p["provider"], p["model"], p.get("reasoningEffort"))
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
         elif method == "session/history":
             sid = msg["params"]["sessionId"]
             events = history_of(sid)

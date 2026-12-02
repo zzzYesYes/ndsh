@@ -408,6 +408,28 @@ function M:set_model(provider, model, effort, cb)
   end)
 end
 
+---Update the route used by sessions created later
+---(session/set_default_model, wire-plus v0.5.1+), without touching live
+---agents. Runtime-wide effort switches use this and then re-select each
+---session's own route so per-session models survive.
+---@param provider string
+---@param model string
+---@param effort string|nil
+---@param cb fun(err: table|nil)|nil
+function M:set_default_model(provider, model, effort, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/set_default_model", model_params(provider, model, effort), function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 ---Switch one live session's route (session/set_model with sessionId,
 ---wire-plus v0.5+). Leaves the server default and every other session
 ---untouched.
