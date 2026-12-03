@@ -200,6 +200,10 @@ check(
   "input winbar puts effort after the model",
   input_winbar:find("fake-v1 · auto", 1, true) ~= nil
 )
+check(
+  "input winbar shows sandbox and approval policy",
+  input_winbar:find("ww·ask+", 1, true) ~= nil
+)
 
 -- The branch is only shown when the fixture cwd is a repository with a
 -- current branch and the width budget leaves room for it; CI checkouts can

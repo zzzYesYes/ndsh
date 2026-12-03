@@ -157,6 +157,17 @@ function M.project(event, replay)
   elseif t == "plan/mode" then
     -- Plan-mode toggle (e.g. /plan): winbar chrome only, no transcript noise.
     return { { op = "mode", active = d.active == true } }
+  elseif t == "sandbox/mode" then
+    -- Session enforcement: winbar chrome only.
+    if type(d.mode) ~= "string" then
+      return {}
+    end
+    return { { op = "sandbox", mode = d.mode } }
+  elseif t == "approval/policy" then
+    if type(d.policy) ~= "string" then
+      return {}
+    end
+    return { { op = "approval", policy = d.policy } }
   elseif t == "turn/end" then
     local ops = { { op = "status", text = "idle" } }
     -- A failed turn commits no messages; surface the reason visibly.

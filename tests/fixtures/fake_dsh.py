@@ -121,6 +121,9 @@ def run_query(msg, explicit_route=None):
             selection["reasoningEffort"] = effort
         event(session_id, "model/selection", selection)
     event(session_id, "turn/start", {"turn": 1})
+    # Session enforcement knobs, like a fresh real session's seed events.
+    event(session_id, "sandbox/mode", {"mode": "workspace-write"})
+    event(session_id, "approval/policy", {"policy": "ask"})
     event(session_id, "user/message", {
         "content": text_block(text), "source": {"kind": "user"},
     })

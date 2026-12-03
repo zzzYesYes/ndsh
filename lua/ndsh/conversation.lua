@@ -30,6 +30,39 @@ local CONN_LABEL = {
   stopped = "stopped",
 }
 
+---Compact labels for the session's enforcement knobs.
+local SANDBOX_LABEL = {
+  ["read-only"] = "ro",
+  ["workspace-write"] = "ww",
+  ["danger-full-access"] = "full",
+}
+local APPROVAL_LABEL = { ask = "ask", never = "never" }
+
+---Winbar suffix for the session's sandbox mode + approval policy, e.g.
+---"ww·ask". ndsh's auto-approval is folded in: "ask+" means escalation asks
+---are auto-allowed, "auto" means every approval is. Empty when the runtime
+---has not reported either knob (stock runtimes).
+---@param conv table
+---@return string|nil
+local function enforcement_label(conv)
+  local sandbox = SANDBOX_LABEL[conv.sandbox_mode]
+  local approval = APPROVAL_LABEL[conv.approval_policy]
+  if not sandbox and not approval then
+    return nil
+  end
+  local auto = conv.cfg and conv.cfg.dsh and conv.cfg.dsh.auto_approve or "off"
+  if approval == "ask" and auto == "sandbox" then
+    approval = "ask+"
+  elseif approval == "ask" and auto == "all" then
+    approval = "auto"
+  end
+  local text = sandbox and approval and (sandbox .. "·" .. approval) or (sandbox or approval)
+  if conv.sandbox_mode == "danger-full-access" or conv.approval_policy == "never" then
+    return "%#NDSHSandboxWarn#" .. text .. "%*"
+  end
+  return text
+end
+
 ---@class NdsConvHooks
 ---@field on_send fun(conv: table, text: string) send path for typed input
 ---@field should_quit fun(): boolean close() exits nvim instead of restoring
@@ -57,6 +90,8 @@ function M.new(cfg, spec, hooks)
     prev_contentful = false,
     status = "idle", ---@type "idle"|"running"
     plan_active = nil, ---@type boolean|nil nil until the first plan/mode event
+    sandbox_mode = nil, ---@type string|nil last sandbox/mode event ("read-only"|"workspace-write"|"danger-full-access")
+    approval_policy = nil, ---@type string|nil last approval/policy event ("ask"|"never")
     pending_tools = {}, ---@type table<string, { name: string, summary: string, arguments: string|nil }> open tool calls by callId
     route = nil, ---@type { provider: string, model: string }|nil observed wire route
     effort = nil, ---@type string|nil observed effort; "auto" = adapter default
@@ -366,6 +401,10 @@ function M:refresh_chrome()
     -- "plan" always shown: highlighted when plan mode is on, greyed out
     -- when off (build is the default).
     right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
+    local enforcement = enforcement_label(self)
+    if enforcement then
+      right_parts[#right_parts + 1] = enforcement
+    end
     if self.context.used then
       local ctx = fmt_tokens(self.context.used)
       if self.context.window then
@@ -443,6 +482,20 @@ function M:apply_op(op)
     self.plan_active = op.active
     if not self.replaying then
       self:refresh_chrome()
+    end
+  elseif op.op == "sandbox" then
+    if self.sandbox_mode ~= op.mode then
+      self.sandbox_mode = op.mode
+      if not self.replaying then
+        self:refresh_chrome()
+      end
+    end
+  elseif op.op == "approval" then
+    if self.approval_policy ~= op.policy then
+      self.approval_policy = op.policy
+      if not self.replaying then
+        self:refresh_chrome()
+      end
     end
   elseif op.op == "usage" then
     -- The meter tracks the full prompt (cached + uncached), so it grows

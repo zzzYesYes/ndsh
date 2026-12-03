@@ -134,6 +134,17 @@ do
   local mode = projection.project({ type = "plan/mode", data = { active = true } })
   check("plan/mode projects a mode op", #mode == 1 and mode[1].op == "mode" and mode[1].active == true)
 
+  local sandbox = projection.project({ type = "sandbox/mode", data = { mode = "workspace-write" } })
+  check(
+    "sandbox/mode projects a chrome op",
+    #sandbox == 1 and sandbox[1].op == "sandbox" and sandbox[1].mode == "workspace-write"
+  )
+  local approval = projection.project({ type = "approval/policy", data = { policy = "ask" } })
+  check(
+    "approval/policy projects a chrome op",
+    #approval == 1 and approval[1].op == "approval" and approval[1].policy == "ask"
+  )
+
   check(
     "wire command classification",
     require("ndsh.commands").is_wire_command("/plan")
@@ -470,6 +481,26 @@ do
     "input winbar puts effort after the model",
     inputbar:find("deepseek-flash · auto", 1, true) ~= nil
   )
+  check(
+    "input winbar shows sandbox and approval policy",
+    (function()
+      conv.sandbox_mode = "workspace-write"
+      conv.approval_policy = "ask"
+      conv.cfg.dsh.auto_approve = "sandbox"
+      conv:refresh_chrome()
+      inputbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
+      return inputbar:find("ww·ask+", 1, true) ~= nil
+    end)()
+  )
+  conv.cfg.dsh.auto_approve = "off"
+  conv:refresh_chrome()
+  inputbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
+  check("input winbar shows plain ask when auto-approval is off", inputbar:find("ww·ask", 1, true) ~= nil)
+  conv.sandbox_mode = "danger-full-access"
+  conv.approval_policy = "never"
+  conv:refresh_chrome()
+  inputbar = vim.api.nvim_get_option_value("winbar", { win = conv.input_win })
+  check("input winbar warns on full access", inputbar:find("full·never", 1, true) ~= nil)
   conv.branch = nil
   conv:refresh_chrome()
   chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })

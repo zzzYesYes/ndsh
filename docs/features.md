@@ -160,6 +160,11 @@ resumed sessions keep the mode recorded in their session log. The SDK wire
 has no live permission-preset switch, so a mode change applies on the next
 runtime start, and existing sessions keep their logged mode.
 
+The input winbar shows the effective enforcement compactly: sandbox mode and
+approval policy (`ww·ask`, `full·never`), with `ask+` when sandbox
+escalations are auto-allowed and `auto` when every approval is. `full` and
+`never` are warning-highlighted.
+
 Option questions always end with a "Type your own answer…" entry for free
 text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
 marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays
