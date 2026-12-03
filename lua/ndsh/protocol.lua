@@ -21,21 +21,22 @@ local function encode(msg)
   return vim.json.encode(msg)
 end
 
----Handle one incoming frame.
+---Handle one incoming frame. Values pass to the log raw: formatting is
+---gated by the level inside the logger, so a disabled level costs nothing.
 ---@param line string
 function M:handle_line(line)
   local ok, msg = pcall(vim.json.decode, line)
   if not ok or type(msg) ~= "table" then
-    log.warn("wire: malformed frame", log.short(line))
+    log.warn("wire: malformed frame", line)
     return
   end
   if msg.id ~= nil and msg.method ~= nil then
-    log.debug("wire <- request", msg.method, "id=" .. tostring(msg.id), log.short(msg.params))
+    log.debug("wire <- request", msg.method, "id=" .. tostring(msg.id), msg.params)
     -- Server-to-client request: the handler answers through respond(),
     -- possibly much later (e.g. after a vim.ui prompt).
     self.handlers.on_request(msg.method, msg.params, function(result, err)
       if err then
-        log.debug("wire -> error", msg.method, "id=" .. tostring(msg.id), log.short(err))
+        log.debug("wire -> error", msg.method, "id=" .. tostring(msg.id), err)
         self.transport.send(encode({ jsonrpc = "2.0", id = msg.id, error = err }))
       else
         if result == nil then
@@ -50,14 +51,15 @@ function M:handle_line(line)
       return
     end
     self.pending[msg.id] = nil
-    log.debug("wire <- response id=" .. tostring(msg.id), msg.error and ("error " .. log.short(msg.error)) or "ok")
     if msg.error then
+      log.debug("wire <- response id=" .. tostring(msg.id), "error", msg.error)
       cb(nil, msg.error)
     else
+      log.debug("wire <- response id=" .. tostring(msg.id), "ok")
       cb(msg.result, nil)
     end
   elseif msg.method ~= nil then
-    log.debug("wire <- notify", msg.method, log.short(msg.params))
+    log.debug("wire <- notify", msg.method, msg.params)
     self.handlers.on_notification(msg.method, msg.params)
   end
 end
@@ -70,7 +72,7 @@ function M:request(method, params, cb)
   self.next_id = self.next_id + 1
   local id = self.next_id
   self.pending[id] = cb
-  log.debug("wire -> request", method, "id=" .. tostring(id), log.short(params))
+  log.debug("wire -> request", method, "id=" .. tostring(id), params)
   self.transport.send(encode({
     jsonrpc = "2.0",
     id = id,

@@ -220,7 +220,7 @@ function M:start()
     end
     if type(result) == "table" and type(result.ndshWirePlus) == "table" then
       self.caps = result.ndshWirePlus
-      log.info("wire-plus", log.short({ version = self.caps.version, features = self.caps.features }))
+      log.info("wire-plus", { version = self.caps.version, features = self.caps.features })
     end
     set_state(self, "ready")
     local queue = self.queue

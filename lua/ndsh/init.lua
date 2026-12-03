@@ -24,6 +24,11 @@ local state = {
   activity_seq = 0,
   --- ASCII spinner, animated while any conversation is running.
   spinner = { idx = 1, timer = nil, frames = { "|", "/", "-", "\\" } },
+  --- Wire events waiting to be projected. The job callback only enqueues;
+  --- a scheduled, time-budgeted drain does the decode→project→render work
+  --- so keystrokes interleave between ticks instead of waiting behind it.
+  event_queue = {}, ---@type { session_id: string, event: table }[]
+  event_drain_scheduled = false,
 }
 
 ---Advance the spinner for every running conversation; idle conversations
@@ -241,7 +246,7 @@ function M.setup(opts)
   end
   -- Log the EFFECTIVE route (after the stored selection), not just the
   -- config default.
-  log.info("setup", log.short({ layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model }))
+  log.info("setup", { layout = state.cfg.layout, provider = state.cfg.dsh.provider, model = state.cfg.dsh.model })
   -- Restore persisted conversations as detached entries (once per process).
   if state.cfg.persist_sessions and not state.restored then
     state.restored = true
@@ -281,6 +286,7 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = vim.api.nvim_create_augroup("ndsh_lifecycle", { clear = true }),
     callback = function()
+      M._flush_events()
       for _, conv in ipairs(state.conversations) do
         save_transcript(conv)
       end
@@ -391,7 +397,7 @@ local function resume_conversation(conv, after)
   log.info("resume session", conv.id, conv.name)
   state.runtime:resume(conv.id, function(_, err)
     if err then
-      log.warn("resume failed for", conv.id, log.short(err))
+      log.warn("resume failed for", conv.id, err)
       start_fresh(conv, "previous session could not be resumed; starting fresh")
       vim.notify(("ndsh: could not resume %q; starting fresh"):format(conv.name), vim.log.levels.WARN)
       settle()
@@ -430,10 +436,9 @@ local function resume_conversation(conv, after)
         persist_save()
         conv:refresh_chrome()
         -- One scroll for the whole rebuild, after the replay and notice.
-        if conv:is_open() then
-          local n = vim.api.nvim_buf_line_count(conv.chat_buf)
-          vim.api.nvim_win_set_cursor(conv.chat_win, { n, 0 })
-        end
+        -- follow_tail also re-arms follow: a rebuilt transcript can be
+        -- shorter than the pre-restart one, leaving a stale tail_line.
+        conv:follow_tail()
         -- Re-assert the recorded working directory (e.g. after /cwd) and its
         -- sandbox write grant (grants are runtime-only per the sandbox
         -- contract, so they must be re-registered after every resume).
@@ -565,6 +570,9 @@ function M.messages()
         vim.cmd("normal! zvzz")
       end)
       conv:mark_read()
+      -- The jump lands mid-buffer; a running stream must not yank the view
+      -- to the tail on the next batch.
+      conv:unfollow()
     end
   end)
 end
@@ -615,6 +623,7 @@ function M.grep()
         vim.cmd("normal! zvzz")
       end)
       conv:mark_read()
+      conv:unfollow() -- jumped mid-buffer; don't let the stream yank the view
     end
   end
   local function fallback(err)
@@ -768,7 +777,7 @@ function M._on_send(conv, text)
     conv = active_conversation()
   end
   local log = require("ndsh.log")
-  log.debug("send on", conv.id, log.short(text, 120))
+  log.debug("send on", conv.id, text)
   if commands.run(conv, text) then
     return
   end
@@ -822,17 +831,84 @@ function M._on_send(conv, text)
   state.runtime:send(conv.id, text, route_for_wire())
 end
 
----Feed one session event to a conversation by wire session id.
+---Render budget per drain tick. A burst of wire events drains in slices
+---this small; between ticks the main loop is free for input, so typing
+---stays responsive while output streams in.
+local EVENT_DRAIN_BUDGET_MS = 8
+
+---Apply queued events, newest of at most `budget_ms` of work, then follow
+---the tail once per touched conversation. Leftovers reschedule.
+---@param budget_ms number
+local function drain_events(budget_ms)
+  state.event_drain_scheduled = false
+  local deadline = vim.uv.hrtime() + budget_ms * 1e6
+  local queue = state.event_queue
+  local touched = {} ---@type table<table, boolean>
+  local i = 1
+  while i <= #queue do
+    local item = queue[i]
+    i = i + 1
+    local conv = state.by_id[item.session_id]
+    if conv then
+      -- Batched draining must not let one malformed event abort the tick
+      -- and strand the rest of the queue behind it.
+      local ok, aerr = pcall(conv.apply_event, conv, item.event, nil, true)
+      if not ok then
+        require("ndsh.log").warn("event dropped:", item.event.type, aerr)
+      end
+      touched[conv] = true
+      if item.event.type == "turn/end" then
+        save_transcript(conv)
+      end
+    end
+    if i <= #queue and vim.uv.hrtime() >= deadline then
+      break
+    end
+  end
+  if i <= #queue then
+    local rest = {}
+    for j = i, #queue do
+      rest[#rest + 1] = queue[j]
+    end
+    state.event_queue = rest
+  else
+    state.event_queue = {}
+  end
+  for conv in pairs(touched) do
+    conv:after_events()
+  end
+  if #state.event_queue > 0 then
+    state.event_drain_scheduled = true
+    vim.schedule(function()
+      drain_events(EVENT_DRAIN_BUDGET_MS)
+    end)
+  end
+end
+
+local function schedule_drain()
+  if state.event_drain_scheduled then
+    return
+  end
+  state.event_drain_scheduled = true
+  vim.schedule(function()
+    drain_events(EVENT_DRAIN_BUDGET_MS)
+  end)
+end
+
+---Drain every queued wire event synchronously. Approval prompts correlate
+---with tool calls the events established, and transcript saves must see a
+---settled buffer — both need the queue empty now, not next tick.
+function M._flush_events()
+  drain_events(math.huge)
+end
+
+---Queue one session event for the budgeted drain; rendering never happens
+---inline in the job callback.
 ---@param session_id string
 ---@param event table
 function M._route_event(session_id, event)
-  local conv = state.by_id[session_id]
-  if conv then
-    conv:apply_event(event)
-    if event.type == "turn/end" then
-      save_transcript(conv)
-    end
-  end
+  state.event_queue[#state.event_queue + 1] = { session_id = session_id, event = event }
+  schedule_drain()
 end
 
 ---Test/dev hook: apply an event to the active conversation.
@@ -903,6 +979,9 @@ function M._ensure_runtime()
       vim.notify(msg, level)
     end,
     on_approval = function(params, respond)
+      -- Wire events are queued for the budgeted drain; the tool/call that
+      -- correlates with this ask may still be pending, so settle it first.
+      M._flush_events()
       local auto = prompts.auto_outcome(params, state.cfg.dsh.auto_approve)
       if auto then
         require("ndsh.log").info("auto-approved approval", params.toolName, params.reason)
@@ -916,6 +995,7 @@ function M._ensure_runtime()
       prompts.approval(params, respond, conv and conv.name or nil, call)
     end,
     on_user_question = function(params, respond)
+      M._flush_events()
       local conv = params.sessionId and state.by_id[params.sessionId] or nil
       prompts.user_question(params, respond, conv and conv.name or nil)
     end,
@@ -1355,7 +1435,7 @@ local function switch_runtime_effort(effort, cb)
         pending = pending + 1
         rt:set_session_model(conv.id, want.provider, want.model, effort, function(serr)
           if serr then
-            log.warn("effort switch failed for", conv.id, log.short(serr))
+            log.warn("effort switch failed for", conv.id, serr)
           end
           done()
         end)

@@ -465,6 +465,73 @@ tool_result("p5", "out E")
 local he, oe = line_of("PAR-E"), line_of("out E")
 check("tool blocks keep rendering after an unresolved sibling", he ~= nil and oe == he + 1)
 
+-- 3f. Wire events queue off the job callback path: routing one renders
+-- nothing synchronously; the scheduled drain applies the batch. Follow is
+-- positional: with the view scrolled up (cursor at line 1) the drain must
+-- NOT yank it to the tail, and the winbar marks the unread output.
+-- (_apply_event stays synchronous for tests.)
+local stored_sessions = vim.json.decode(table.concat(vim.fn.readfile(sessions_file), "\n")).sessions
+local live_id = stored_sessions[#stored_sessions].id
+check("persisted session id readable for routing", type(live_id) == "string")
+local function chat_winbar()
+  return vim.api.nvim_get_option_value("winbar", { win = vim.fn.bufwinid(chat_buf) })
+end
+vim.api.nvim_win_set_cursor(vim.fn.bufwinid(chat_buf), { 1, 0 })
+ndsh._route_event(live_id, {
+  type = "assistant/message",
+  data = { turn = 9, step = 1, message = { content = { { type = "text", text = "queued-output-marker" } } } },
+})
+check("routed event does not render inline", buffer_text():find("queued-output-marker", 1, true) == nil)
+vim.wait(1000, function()
+  return buffer_text():find("queued-output-marker", 1, true) ~= nil
+end)
+check("drained event renders", buffer_text():find("queued-output-marker", 1, true) ~= nil)
+check(
+  "drain does not yank a scrolled-up view",
+  vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == 1
+)
+check("new-output marker shown while disengaged", chat_winbar():find("↓ new", 1, true) ~= nil)
+-- Returning to the bottom re-engages: the next batch pins again and the
+-- marker clears.
+vim.api.nvim_win_set_cursor(vim.fn.bufwinid(chat_buf), { vim.api.nvim_buf_line_count(chat_buf), 0 })
+ndsh._route_event(live_id, {
+  type = "assistant/message",
+  data = { turn = 9, step = 2, message = { content = { { type = "text", text = "queued-output-marker-2" } } } },
+})
+vim.wait(1000, function()
+  return buffer_text():find("queued-output-marker-2", 1, true) ~= nil
+end)
+check(
+  "drain pins the re-engaged view to the tail",
+  vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == vim.api.nvim_buf_line_count(chat_buf)
+)
+check("new-output marker clears on re-engage", chat_winbar():find("↓ new", 1, true) == nil)
+-- Sending a prompt is explicit engagement: it snaps the view to the tail.
+vim.api.nvim_win_set_cursor(vim.fn.bufwinid(chat_buf), { 1, 0 })
+ndsh._on_send("follow-marker-send")
+check(
+  "sending a prompt snaps to the tail",
+  vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == vim.api.nvim_buf_line_count(chat_buf)
+)
+-- Events for unknown sessions are dropped, not errors.
+ndsh._route_event("ndsh-nonexistent", { type = "turn/end", data = { turn = 9, reason = "complete" } })
+vim.wait(100)
+check("event for unknown session is ignored", true)
+-- A turn/end through the queue persists the transcript.
+ndsh._route_event(live_id, { type = "turn/end", data = { turn = 9, reason = "complete" } })
+vim.wait(1000, function()
+  local f = vim.fn.fnamemodify(store_path, ":h") .. "/transcripts/" .. live_id .. ".md"
+  return vim.fn.filereadable(f) == 1 and table.concat(vim.fn.readfile(f), "\n"):find("queued-output-marker", 1, true) ~= nil
+end)
+do
+  local f = vim.fn.fnamemodify(store_path, ":h") .. "/transcripts/" .. live_id .. ".md"
+  check(
+    "drained turn/end saves the transcript",
+    vim.fn.filereadable(f) == 1
+      and table.concat(vim.fn.readfile(f), "\n"):find("queued-output-marker", 1, true) ~= nil
+  )
+end
+
 -- 3e. Plan review: a plan-review question renders the plan markdown in its
 -- own read-only window (instead of pasting the document into a select
 -- prompt), and both a decision key and closing the window settle it.
@@ -616,6 +683,77 @@ vim.cmd("edit " .. vim.fn.tempname() .. ".txt")
 ndsh.open()
 wins = vim.api.nvim_tabpage_list_wins(0)
 check("docked: code + panel = 3 windows", #wins == 3)
+
+-- 5b. Opening the panel engages with the tail (pin-on-open).
+check(
+  "open pins the chat view to the tail",
+  vim.api.nvim_win_get_cursor(vim.fn.bufwinid(chat_buf))[1] == vim.api.nvim_buf_line_count(chat_buf)
+)
+
+-- 5c. Leaving the transcript pane resumes the flow: the user scrolled up
+-- to read, then moved to another normal window — the stream re-engages
+-- without waiting for G.
+local chat_win5 = vim.fn.bufwinid(chat_buf)
+local code_win5
+for _, w in ipairs(wins) do
+  local b = vim.api.nvim_win_get_buf(w)
+  if b ~= chat_buf and b ~= input_buf then
+    code_win5 = w
+    break
+  end
+end
+vim.api.nvim_win_set_cursor(chat_win5, { 1, 0 })
+ndsh._route_event(live_id, {
+  type = "assistant/message",
+  data = { turn = 10, step = 1, message = { content = { { type = "text", text = "leave-marker" } } } },
+})
+vim.wait(1000, function()
+  return buffer_text():find("leave-marker", 1, true) ~= nil
+end)
+check("scrolled-up view holds while reading", vim.api.nvim_win_get_cursor(chat_win5)[1] == 1)
+-- Focus the pane (as someone reading history would), then leave it.
+vim.fn.win_gotoid(chat_win5)
+vim.fn.win_gotoid(code_win5)
+vim.wait(500, function()
+  return vim.api.nvim_win_get_cursor(chat_win5)[1] == vim.api.nvim_buf_line_count(chat_buf)
+end)
+check(
+  "leaving the transcript pane resumes following",
+  vim.api.nvim_win_get_cursor(chat_win5)[1] == vim.api.nvim_buf_line_count(chat_buf)
+)
+check("new-output marker cleared on leave", chat_winbar():find("↓ new", 1, true) == nil)
+
+-- 5d. A floating picker over the pane is not "leaving": the reading
+-- position survives, before and after the float closes.
+vim.fn.win_gotoid(chat_win5)
+vim.api.nvim_win_set_cursor(chat_win5, { 1, 0 })
+local float5 = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
+  relative = "editor",
+  width = 10,
+  height = 5,
+  row = 1,
+  col = 1,
+})
+ndsh._route_event(live_id, {
+  type = "assistant/message",
+  data = { turn = 10, step = 2, message = { content = { { type = "text", text = "float-marker" } } } },
+})
+vim.wait(1000, function()
+  return buffer_text():find("float-marker", 1, true) ~= nil
+end)
+check("a float over the pane does not resume following", vim.api.nvim_win_get_cursor(chat_win5)[1] == 1)
+vim.api.nvim_win_close(float5, true)
+ndsh._route_event(live_id, {
+  type = "assistant/message",
+  data = { turn = 10, step = 3, message = { content = { { type = "text", text = "float-marker-2" } } } },
+})
+vim.wait(1000, function()
+  return buffer_text():find("float-marker-2", 1, true) ~= nil
+end)
+check("reading position survives after the float closes", vim.api.nvim_win_get_cursor(chat_win5)[1] == 1)
+-- Tidy: re-engage for the sections that follow.
+vim.api.nvim_win_set_cursor(chat_win5, { vim.api.nvim_buf_line_count(chat_buf), 0 })
+
 ndsh.close()
 wins = vim.api.nvim_tabpage_list_wins(0)
 check("docked close: only code window remains", #wins == 1)

@@ -22,6 +22,11 @@ last window (`restore = "quit" | "dashboard" | "scratch" | fun(win)`).
 | Close panel (from pane) | `q` in the message pane |
 | Jump to input | `i` in the message pane |
 
+The transcript auto-follows streaming output only while the cursor is at
+the bottom: scroll up to read history mid-turn and the view holds (the
+winbar shows `↓ new` for pending output); pressing `G`, leaving the pane,
+or sending a prompt resumes following.
+
 ## Sessions
 
 One runtime multiplexes any number of conversations, each with its own

@@ -141,6 +141,7 @@ function M.create(keys, suffix, highlight)
   vim.api.nvim_set_hl(0, "NDSHModePlanInactive", { link = "Comment", default = true })
   vim.api.nvim_set_hl(0, "NDSHBranch", { link = "Comment", default = true })
   vim.api.nvim_set_hl(0, "NDSHSandboxWarn", { link = "DiagnosticWarn", default = true })
+  vim.api.nvim_set_hl(0, "NDSHNewOutput", { link = "DiagnosticWarn", default = true })
 
   local buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_option_value("buftype", "nofile", { buf = buf })

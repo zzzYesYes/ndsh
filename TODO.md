@@ -21,6 +21,12 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   wipe the managed route block.
 - Plan mode reconciles from the session log on resume; J/K header navigation,
   blank separation after tool/thinking blocks, one-line tool folds.
+- Transcript follow mode: streaming output pins the view only while the
+  cursor is at the bottom; scrolling up holds the reading position (`↓ new`
+  winbar marker), and returning to the bottom (`G`), leaving the transcript
+  pane, sending a prompt, or reopening the panel re-engages. Fixed a latent
+  WinClosed race the tests exposed: a stale scheduled handler from an
+  earlier close could tear down a freshly reopened panel.
 
 ## Next
 
@@ -75,33 +81,39 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   mid-session switch. Live growth is incremental in either mode. Header/tool
   extmarks are independent of the choice.
 
+## Perf: input stalls while output lands (fixed)
+
+- **Root cause:** Neovim's main loop is single-threaded, and every wire frame
+  was decoded, logged, projected and written into the chat buffer inline in
+  the job callback, so keystrokes waited behind that work. Costs that
+  stacked: `log.short` ran `vim.inspect` on the whole frame before
+  truncating it to 200 chars, and callers evaluated it eagerly (even with
+  debug logging off); at debug level every line was also written and
+  flushed per frame; `apply_event` re-pinned the cursor and redrew after
+  every event.
+- **Logging is now lazy, bounded and buffered.** Callers pass raw values and
+  the level gate returns before any formatting (measured: eager inspect of a
+  20 KB frame cost **0.34 ms per frame**; the gated call is now ~0). When
+  debug IS on, `log.short` uses a bounded serializer (depth 2, 160 chars per
+  string, 1 KB total) instead of `vim.inspect` — **0.001 ms** on the same
+  frame, and immune to payload size. Writes batch and flush on a 250 ms
+  timer (errors and VimLeavePre flush eagerly).
+- **Rendering moved off the frame path.** `_route_event` only enqueues; a
+  scheduled drain projects and renders with an **8 ms budget per tick**,
+  rescheduling leftovers so input interleaves. Cursor pinning / unread
+  marking happen once per tick per conversation (`conv:after_events`), not
+  per event. Approval and user-question prompts flush the queue first, so
+  callId correlation still sees the tool/call event; turn/end transcript
+  saves moved into the drain, and VimLeavePre flushes before saving.
+- Covered by smoke tests: routed events render nothing inline, the drain
+  applies them and pins once, unknown-session events drop quietly, and a
+  queued turn/end persists the transcript.
+- Remaining bound: a single pathological event (e.g. one multi-MB tool
+  result) still renders inside one tick; chunking a single op is not done.
+
 ## QoL backlog (investigated, not scheduled)
 
-1. **Input stalls while output lands** — not a race: Neovim's main loop is
-   single-threaded, and every wire frame is decoded, logged, projected and
-   written into the chat buffer inline in the job callback, so keystrokes
-   wait for that work. Costs that stack: `log.short` runs `vim.inspect` on
-   the whole frame before truncating it to 200 chars, and callers evaluate it
-   eagerly (even when debug logging is off), so every event pays to inspect
-   full tool results; at debug level every line is also written and flushed;
-   large payloads go into one `nvim_buf_set_lines` and the markdown
-   highlighter reparses/redraws synchronously; `apply_event` also re-pins the
-   cursor and redraws after every event whenever the panel is open, even
-   unfocused.
-   Fix direction: bound `log.short` (inspect with a depth/size cap, buffered
-   writes) and move rendering off the frame path — queue events, drain them on
-   a scheduled tick with a time budget, and append large blocks in chunks so
-   input can interleave.
-2. **Auto-follow drags you out of history** — `apply_event` pins the chat
-   cursor to the last line after every event whenever the conversation is
-   open, with no follow-mode state, so reading history is impossible while a
-   turn runs. Fix direction: follow only while the cursor is at the bottom
-   (or the user explicitly returns with `G`); stop following when it moves
-   up; re-arm on returning to the bottom or re-entering the chat window, and
-   surface pending output in the winbar (e.g. "↓ new"). Cover with a smoke
-   test: apply events while the cursor is at the top and assert the view stays
-   put.
-3. **Queued prompts are echoed too early** — sending while a turn runs works:
+1. **Queued prompts are echoed too early** — sending while a turn runs works:
    dsh queues the prompt as a follow-up turn (`agent.followup`), but `_on_send`
    renders the user block immediately. The running turn's remaining output
    then lands below it, so the queued prompt visually rolls up ahead of

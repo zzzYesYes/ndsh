@@ -18,6 +18,11 @@ Message pane (readonly transcript):
   q              Close the panel (detaches the session)
   i              Jump to the input pane, insert mode
   s              Scan messages (telescope or vim.ui picker), jump to one
+
+The transcript follows streaming output while the cursor sits at the
+bottom. Scroll up to read history and the view stays put — a "↓ new"
+winbar marker signals pending output; returning to the bottom (G), leaving
+the pane, or sending a prompt resumes following.
   J / K          Jump to next / previous message block (folds stay closed)
   <Tab>          Toggle the fold under cursor (same as |za|)
   za             Toggle fold: tool results and reasoning blocks

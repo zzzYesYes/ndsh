@@ -539,6 +539,20 @@ do
     "chrome drops the branch when narrow",
     narrow:find("main", 1, true) == nil and narrow:find("/w/x", 1, true) ~= nil
   )
+  local pending = chrome.transcript_winbar({ width = 40, name = "s", pending = true, cwd = "/w/x" })
+  check(
+    "chrome winbar shows the new-output marker",
+    pending:find("↓ new", 1, true) ~= nil and pending:find("NDSHNewOutput", 1, true) ~= nil
+  )
+  check(
+    "chrome winbar omits the marker when caught up",
+    chrome.transcript_winbar({ width = 40, name = "s", cwd = "/w/x" }):find("↓ new", 1, true) == nil
+  )
+  local narrow_pending = chrome.transcript_winbar({ width = 14, name = "s", pending = true, cwd = "/w/x", branch = "main" })
+  check(
+    "chrome keeps the marker within a narrow budget",
+    narrow_pending:find("↓ new", 1, true) ~= nil and narrow_pending:find("main", 1, true) == nil
+  )
 end
 
 -- Git branch lookup: async, cached, and nullable.
@@ -758,6 +772,12 @@ do
       and content:find("hidden debug", 1, true) == nil
   )
   check("log.short truncates long values", #log.short(("x"):rep(500)) < 210)
+  -- The serializer is bounded: a wire frame carrying a huge tool result
+  -- must not cost (or produce) more than the caps, however deep it nests.
+  local huge = { output = ("y"):rep(100000), nested = { deeper = { deepest = ("z"):rep(100000) } } }
+  check("log.short bounds huge nested values", #log.short(huge, 2000) <= 2000)
+  check("log.short caps nesting depth", log.short({ a = { b = { c = 1 } } }):find("{…}", 1, true) ~= nil)
+  check("log.short keeps small tables readable", log.short({ b = "x", a = 1 }):find("a = 1", 1, true) ~= nil)
   vim.env.XDG_STATE_HOME = nil
   vim.fn.delete(dir, "rf")
 end

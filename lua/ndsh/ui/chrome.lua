@@ -142,18 +142,22 @@ function M.shorten_path(path, max)
   return (dropped and "…/" or "") .. M.truncate_middle(tail, math.max(1, budget))
 end
 
----Build the transcript winbar: session name (+ unread dot) on the left, the
----session cwd and git branch right-aligned within `width` display cells.
----Overflowing names truncate with a trailing ellipsis, the branch is dropped
----before the path, and the path keeps its tail.
----@param o { width: integer, name: string, unread: boolean|nil, cwd: string|nil, branch: string|nil }
+---Build the transcript winbar: session name (+ unread dot, + "↓ new" while
+---streamed output sits below the reading position) on the left, the session
+---cwd and git branch right-aligned within `width` display cells. Overflowing
+---names truncate with a trailing ellipsis, the branch is dropped before the
+---path, and the path keeps its tail.
+---@param o { width: integer, name: string, unread: boolean|nil, pending: boolean|nil, cwd: string|nil, branch: string|nil }
 ---@return string
 function M.transcript_winbar(o)
   local win_width = math.max(1, math.floor(o.width or 80))
   local name_max = math.max(4, math.min(math.floor(win_width * 0.5), win_width - 4))
   local name = M.truncate(o.name or "", name_max)
-  local left_plain = " " .. name .. (o.unread and "  ●" or "")
+  local left_plain = " " .. name .. (o.unread and "  ●" or "") .. (o.pending and "  ↓ new" or "")
   local left = " " .. M.escape(name) .. (o.unread and "  ●" or "")
+  if o.pending then
+    left = left .. "%#NDSHNewOutput#  ↓ new%*"
+  end
   local room = win_width - width(left_plain) - 2
   if room < 6 then
     return left

@@ -105,6 +105,13 @@ function M.new(cfg, spec, hooks)
     ---every request; output is additive). Session usage for /usage.
     tokens = { input = 0, output = 0, cached = 0 }, ---@type { input: integer, output: integer, cached: integer }
     unread = false,
+    ---Follow state for streaming output. tail_line is the chat buffer's
+    ---line count as of the last applied event batch (nil = following, the
+    ---initial state); a batch pins the view only while the cursor sits at
+    ---that line. pending_new drives the "↓ new" winbar marker shown while
+    ---disengaged.
+    tail_line = nil, ---@type integer|nil
+    pending_new = false,
     branch = nil, ---@type string|nil current git branch for cwd
     branch_cwd = nil, ---@type string|nil directory the branch lookup belongs to
     branch_at = nil, ---@type integer|nil os.time of the last lookup
@@ -197,9 +204,18 @@ function M:watch_windows()
       pattern = tostring(win),
       callback = function()
         vim.schedule(function()
-          if not self.closing then
-            self:close()
+          -- Scheduled delivery is not ordered against other scheduled work:
+          -- a hide's guard-lift can run before a stale handler from an
+          -- earlier close. Only tear down when the closed window is still
+          -- one of the CURRENT panel windows (close()/hide() nil or replace
+          -- them, so a stale event no longer matches).
+          if self.closing then
+            return
           end
+          if self.chat_win ~= win and self.input_win ~= win then
+            return
+          end
+          self:close()
         end)
       end,
     })
@@ -222,6 +238,39 @@ function M:watch_windows()
         self:refresh_branch()
         self:mark_read()
       end
+    end,
+  })
+  -- Leaving the transcript pane means "done reading": resume following so
+  -- the stream flows while the user works elsewhere. Floats don't count —
+  -- a picker opened over the pane (message scan, plan review, sessions) is
+  -- not leaving. Pinning immediately (not lazy re-arm) keeps a mouse-wheel
+  -- scroll between leave and the next batch from being yanked back.
+  -- WinLeave patterns match buffer names, not window ids, so identity is
+  -- checked by id inside the callback: at WinLeave time the current window
+  -- IS the one being left. The scheduled continuation also requires the
+  -- registered window to still BE the panel's chat window — window
+  -- management during a later open() leaves the chat buffer's window and
+  -- would otherwise pin the fresh panel when the stale callback runs.
+  local chat_win = self.chat_win
+  vim.api.nvim_create_autocmd("WinLeave", {
+    group = group,
+    callback = function()
+      if vim.api.nvim_get_current_win() ~= chat_win then
+        return
+      end
+      vim.schedule(function()
+        if self.closing or not self:is_open() or self.chat_win ~= chat_win then
+          return
+        end
+        local cur = vim.api.nvim_get_current_win()
+        if cur == chat_win then
+          return -- already back in the pane; position decides follow
+        end
+        if vim.api.nvim_win_get_config(cur).relative ~= "" then
+          return -- left for a float (picker); keep the reading position
+        end
+        self:follow_tail()
+      end)
     end,
   })
   -- Resizing changes how much cwd/branch fits in the winbar.
@@ -270,6 +319,9 @@ function M:open()
     local commands = require("ndsh.commands")
     input.highlight_commands(self.input_win, commands.names(), commands.wire_names())
     self:watch_windows()
+    -- A fresh window starts at line 1; opening a conversation engages with
+    -- its newest content (messenger convention) and re-arms follow.
+    self:follow_tail()
   end
   self:mark_read()
 end
@@ -382,6 +434,7 @@ function M:refresh_chrome()
       width = vim.api.nvim_win_get_width(self.chat_win),
       name = self.name,
       unread = self.unread,
+      pending = self.pending_new,
       cwd = cwd,
       branch = self.branch,
     }), { win = self.chat_win })
@@ -544,7 +597,9 @@ local TOOL_BOUNDARY = {
 ---Feed one session event through projection and apply the resulting ops.
 ---@param event table
 ---@param replay boolean|nil true when rebuilding from wire history
-function M:apply_event(event, replay)
+---@param defer_scroll boolean|nil true from the event drain: the caller
+---   follows the tail once per batch via after_events(), not per event
+function M:apply_event(event, replay, defer_scroll)
   self.replaying = replay or nil
   local ops = projection.project(event, replay)
   if TOOL_BOUNDARY[event.type] then
@@ -562,21 +617,69 @@ function M:apply_event(event, replay)
     self.replaying = nil
     return
   end
-  if self:is_open() then
-    -- Keep the transcript pinned to the newest content while events arrive.
-    local n = vim.api.nvim_buf_line_count(self.chat_buf)
-    vim.api.nvim_win_set_cursor(self.chat_win, { n, 0 })
-  else
+  if not defer_scroll then
+    self:after_events()
+  end
+end
+
+---Follow the newest output once per event batch. Follow is positional: the
+---batch pins the view only while the cursor still sits at the bottom of the
+---pre-batch content (tail_line). Scrolling up disengages at the next batch
+---and raises the "↓ new" marker; returning to the bottom re-engages. A
+---closed panel takes the unread path instead.
+function M:after_events()
+  if not self:is_open() then
     self:mark_unread()
+    return
+  end
+  local n = vim.api.nvim_buf_line_count(self.chat_buf)
+  local cursor = vim.api.nvim_win_get_cursor(self.chat_win)[1]
+  if self.tail_line == nil or cursor >= self.tail_line then
+    vim.api.nvim_win_set_cursor(self.chat_win, { n, 0 })
+    if self.pending_new then
+      self.pending_new = false
+      self:refresh_chrome()
+    end
+  elseif not self.pending_new then
+    self.pending_new = true
+    self:refresh_chrome()
+  end
+  self.tail_line = n
+end
+
+---Pin the view to the tail and (re)engage follow: sending a prompt, opening
+---the panel and leaving the transcript pane are all explicit engagement
+---with the newest content.
+function M:follow_tail()
+  if not self:is_open() then
+    return
+  end
+  local n = vim.api.nvim_buf_line_count(self.chat_buf)
+  vim.api.nvim_win_set_cursor(self.chat_win, { n, 0 })
+  self.tail_line = n
+  if self.pending_new then
+    self.pending_new = false
+    self:refresh_chrome()
+  end
+end
+
+---Disengage follow at the current position: explicit mid-buffer jumps
+---(message scan, transcript grep) must not be yanked to the tail by the
+---next streamed batch.
+function M:unfollow()
+  if self.chat_buf and vim.api.nvim_buf_is_valid(self.chat_buf) then
+    self.tail_line = vim.api.nvim_buf_line_count(self.chat_buf)
   end
 end
 
 ---Echo user input locally, so the "You" line never depends on admission.
+---Sending is explicit engagement with the newest content: re-engage follow.
 ---@param text string
 function M:echo_user(text)
   self:apply_op({ op = "begin_message", role = "user" })
   self:apply_op({ op = "append", text = text })
   self:apply_op({ op = "end_message" })
+  self:follow_tail()
 end
 
 return M
