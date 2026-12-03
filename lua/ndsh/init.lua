@@ -271,6 +271,7 @@ function M.setup(opts)
   map(state.cfg.keys.resume, M.resume_last, "Resume last ndsh session")
   map(state.cfg.keys.model, M.select_model, "Select ndsh model")
   map(state.cfg.keys.reasoning, M.select_reasoning_effort, "Select ndsh reasoning effort")
+  map(state.cfg.keys.permission, M.select_permission, "Select ndsh permission preset")
   map(state.cfg.keys.connect, M.connect, "Connect ndsh provider")
   map(state.cfg.keys.new_session, function()
     M.new_session()
@@ -1638,6 +1639,73 @@ function M.select_reasoning_effort(opts)
       end,
     })
     :find()
+end
+
+---Live sandbox/approval preset picker (:NDSHPermission). Switches the
+---ACTIVE session's permission preset through wire-plus v0.5.4; the server's
+---permission/preset + sandbox/mode + approval/policy events update the
+---winbar. A preset argument switches directly, without the picker.
+---@param preset string|nil
+function M.select_permission(preset)
+  ensure_setup()
+  local conv = state.active
+  if not conv then
+    vim.notify("ndsh: no active session", vim.log.levels.WARN)
+    return
+  end
+  local rt = state.runtime
+  if not (rt and rt.state == "ready") then
+    vim.notify("ndsh: runtime not ready; use :NDSHRestart", vim.log.levels.WARN)
+    return
+  end
+  if not rt:supports("session/set_permission") then
+    vim.notify(
+      "ndsh: live permission switching needs ndsh-dsh-wire-plus v0.5.4+ (restart to install)",
+      vim.log.levels.WARN
+    )
+    return
+  end
+  local function apply(name)
+    rt:set_permission(conv.id, name, function(err)
+      if err then
+        vim.notify(
+          "ndsh: permission switch failed: " .. tostring(err.message or vim.inspect(err)),
+          vim.log.levels.ERROR
+        )
+        return
+      end
+      vim.notify(("ndsh: %s permission → %s"):format(conv.name, name), vim.log.levels.INFO)
+    end)
+  end
+  if preset and preset ~= "" then
+    apply(preset)
+    return
+  end
+  rt:permission_catalog(conv.id, function(catalog, err)
+    if err then
+      vim.notify(
+        "ndsh: permission catalog failed: " .. tostring(err.message or vim.inspect(err)),
+        vim.log.levels.ERROR
+      )
+      return
+    end
+    local options = catalog and catalog.options or {}
+    if #options == 0 then
+      vim.notify("ndsh: the runtime offers no permission presets", vim.log.levels.WARN)
+      return
+    end
+    local current = catalog.current
+    vim.ui.select(options, {
+      prompt = "ndsh: permission preset",
+      format_item = function(item)
+        return (item.name or item.value) .. (item.value == current and "  (current)" or "")
+      end,
+    }, function(choice)
+      if choice then
+        apply(choice.value)
+      end
+    end)
+  end)
 end
 
 ---Print and yank the current process's log file path (:NDSHLogPath).

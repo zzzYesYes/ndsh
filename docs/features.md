@@ -165,6 +165,14 @@ approval policy (`ww·ask`, `full·never`), with `ask+` when sandbox
 escalations are auto-allowed and `auto` when every approval is. `full` and
 `never` are warning-highlighted.
 
+Live switching: `:NDSHPermission` (or `keys.permission`, e.g.
+`<leader>anP`) opens the runtime's permission-preset picker and switches the
+active session through `wire-plus` v0.5.4's `session/set_permission`; the
+session's `sandbox/mode`/`approval/policy` events update the winbar. A
+preset argument (`:NDSHPermission danger-full-access`) switches directly.
+Stock runtimes and older wire-plus builds show a notice and keep the
+restart-based path.
+
 Option questions always end with a "Type your own answer…" entry for free
 text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
 marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays

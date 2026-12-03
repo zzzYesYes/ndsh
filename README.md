@@ -25,7 +25,8 @@ conversations — no external UI dependencies.
 - **Esc to interrupt** a running turn (via the wire-plus cordis plugin)
 - **Transcript navigation**: message scanner (telescope), `J`/`K` block jumps
 - **Approvals & user questions** through `vim.ui`, with tool arguments and
-  opt-in auto-approval for dsh's sandbox escalations
+  opt-in auto-approval for dsh's sandbox escalations; sandbox/approval
+  presets can be switched live (`:NDSHPermission`)
 - **Zero-install runtime**: bootstraps a pinned Node.js + `@deepseek-ai/dsh`
   on first use (`:NDSHInstallRuntime`)
 

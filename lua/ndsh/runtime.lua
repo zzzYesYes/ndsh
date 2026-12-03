@@ -395,6 +395,36 @@ function M:grant_writable_root(session_id, directory, cb)
   end)
 end
 
+---Read the deployment's permission-preset catalog for the picker.
+---`sessionId` adds the session's current preset when the session is known.
+---@param session_id string|nil
+---@param cb fun(catalog: table|nil, err: table|nil)
+function M:permission_catalog(session_id, cb)
+  if self.state ~= "ready" then
+    return cb(nil, { message = "runtime not ready" })
+  end
+  self.protocol:request("session/permission_catalog", { sessionId = session_id }, cb)
+end
+
+---Switch one session's sandbox mode + approval policy preset
+---(session/set_permission, wire-plus v0.5.4).
+---@param session_id string
+---@param preset string
+---@param cb fun(err: table|nil)|nil
+function M:set_permission(session_id, preset, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/set_permission", { sessionId = session_id, preset = preset }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 ---Session/set_model params for one route.
 ---@param provider string
 ---@param model string

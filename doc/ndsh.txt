@@ -92,6 +92,9 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHConnect       Connect a provider (stores credentials)
   :NDSHModel[!]      Select this session's model (bang: runtime default)
   :NDSHReasoning[!]  Select this session's reasoning effort (bang: default)
+  :NDSHPermission [preset]
+                     Switch this session's sandbox/approval preset live;
+                     without an argument, opens the preset picker
   :NDSHUsage         Show the provider account balance
   :NDSHStop          Stop the runtime
   :NDSHRestart       Restart the runtime

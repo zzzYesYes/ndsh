@@ -51,6 +51,10 @@ vim.api.nvim_create_user_command("NDSHReasoning", function(opts)
   require("ndsh").select_reasoning_effort({ runtime_wide = opts.bang })
 end, { desc = "Select reasoning effort for this session (bang: runtime default)", bang = true })
 
+vim.api.nvim_create_user_command("NDSHPermission", function(opts)
+  require("ndsh").select_permission(opts.args ~= "" and opts.args or nil)
+end, { desc = "Switch this session's sandbox/approval preset", nargs = "?" })
+
 vim.api.nvim_create_user_command("NDSHUsage", function()
   require("ndsh").usage()
 end, { desc = "Show the provider account balance" })

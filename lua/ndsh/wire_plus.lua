@@ -5,7 +5,7 @@
 local M = {}
 
 --- wire-plus package version to install (git tag).
-local VERSION = "0.5.3"
+local VERSION = "0.5.4"
 local SPEC = ("github:zzzYesYes/dsh-wire-plus#v%s"):format(VERSION)
 
 local MARK_BEGIN = "# ndsh:wire-plus begin"
@@ -129,14 +129,20 @@ function M.ensure(cfg, cb)
   local installed = vim.fn.isdirectory(profile_dir() .. "/node_modules/ndsh-dsh-wire-plus") == 1
     and installed_spec() == SPEC
   local mounted_lines = vim.fn.filereadable(patch_path()) == 1 and vim.fn.readfile(patch_path()) or {}
-  local function finish()
+  local function finish(installed_now)
     ensure_mount()
     log.info("wire-plus ready (v" .. VERSION .. ")")
+    if installed_now then
+      vim.notify(
+        "ndsh: ndsh-dsh-wire-plus v" .. VERSION .. " installed — restart to activate",
+        vim.log.levels.INFO
+      )
+    end
     cb(true)
   end
   if installed then
     log.debug("wire-plus already installed")
-    return finish()
+    return finish(false)
   end
   ensure_pnpm(cfg, function(ok, err)
     if not ok then
@@ -170,7 +176,7 @@ function M.ensure(cfg, cb)
         if installed_spec() ~= SPEC then
           return cb(false, "wire-plus install did not reach v" .. VERSION)
         end
-        finish()
+        finish(true)
       end)
     end)
   end)

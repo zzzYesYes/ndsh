@@ -30,6 +30,7 @@ live_sessions = set()
 # selection in the session log; the fake keeps it in memory.
 default_route = ("fake", "fake-v1", None)
 session_routes = {}
+session_presets = {}
 
 STORE = os.environ.get("FAKE_DSH_STORE")
 
@@ -267,12 +268,13 @@ def main():
                 "result": {
                     "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
                     "ndshWirePlus": {
-                        "version": "0.5.3",
+                        "version": "0.5.4",
                         "features": [
                             "session/cancel", "session/history",
                             "session/grant-writable-root", "session/set_model",
                             "session/set_model#session", "session/set_default_model",
-                            "session/query#route",
+                            "session/query#route", "session/set_permission",
+                            "session/permission_catalog",
                         ],
                     },
                 },
@@ -312,6 +314,37 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             event(sid, "turn/end", {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}})
             notify("session.status", {"sessionId": sid, "status": "idle"})
+        elif method == "session/permission_catalog":
+            sid = msg["params"].get("sessionId")
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {
+                "options": [
+                    {"value": "read-only", "name": "read-only"},
+                    {"value": "workspace-write", "name": "workspace-write"},
+                    {"value": "danger-full-access", "name": "danger-full-access"},
+                ],
+                "defaultOptions": [],
+                "defaultPreset": "workspace-write",
+                "current": session_presets.get(sid, "workspace-write"),
+            }})
+        elif method == "session/set_permission":
+            p = msg["params"]
+            sid = p["sessionId"]
+            preset = p["preset"]
+            specs = {
+                "read-only": ("read-only", "ask"),
+                "workspace-write": ("workspace-write", "ask"),
+                "danger-full-access": ("danger-full-access", "never"),
+            }
+            if preset not in specs:
+                send({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": -32602, "message": 'unknown preset "%s"' % preset,
+                }})
+                continue
+            session_presets[sid] = preset
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {"preset": preset}})
+            event(sid, "permission/preset", {"preset": preset})
+            event(sid, "sandbox/mode", {"mode": specs[preset][0]})
+            event(sid, "approval/policy", {"policy": specs[preset][1]})
         elif method == "session/working-directory/set":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
         elif method == "session/grant-writable-root":

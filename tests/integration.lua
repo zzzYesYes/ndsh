@@ -284,6 +284,15 @@ check(
   end, 50)
 )
 
+-- 2c. Live permission switch (wire-plus v0.5.4): the preset changes the
+-- sandbox/approval indicator without a restart.
+ndsh.select_permission("danger-full-access")
+local switched = vim.wait(5000, function()
+  local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
+  return bar:find("full·never", 1, true) ~= nil
+end, 50)
+check("live permission switch updates the winbar", switched)
+
 -- 3. Restart races a booting/finished process: the new generation must
 -- reach ready and serve prompts; the old process's exit must not poison it.
 ndsh.restart_session()
