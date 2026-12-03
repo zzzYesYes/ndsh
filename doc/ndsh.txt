@@ -104,9 +104,9 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHPermission [preset]
                      Switch this session's sandbox/approval preset live;
                      without an argument, opens the preset picker
-  :NDSHApproval [policy]
-                     Switch this session's approval policy (ask/never)
-                     without changing the sandbox mode
+  :NDSHApproval [mode]
+                     Switch this session's approval mode live:
+                     ask | ask+ | auto | never
   :NDSHUsage         Show the provider account balance
   :NDSHStop          Stop the runtime
   :NDSHRestart       Restart the runtime
@@ -176,6 +176,45 @@ Example:
     },
   })
 <
+
+==============================================================================
+DEFAULTS AND PRECEDENCE                                      *ndsh-defaults*
+
+A new session does not copy the active session's route. It uses the
+runtime default, resolved when the runtime starts:
+
+  model     explicit setup({ dsh = { provider, model } })  (setting either
+            one makes the stored route ignored) -> credentials.json
+            _current (written by :NDSHModel!/:NDSHReasoning!) -> config
+            defaults (dsh.provider/dsh.model)
+  effort    explicit dsh.reasoning_effort -> _current.reasoning_effort ->
+            adapter default ("auto")
+
+:NDSHModel! and :NDSHReasoning! change the runtime default and rewrite
+_current, so later sessions and later nvim runs follow it. Without the bang
+only the active session changes; its route/effort is stored in
+sessions.json and re-applied on resume. A resumed session keeps its stored
+route/effort even when the default changes.
+
+Sandbox and approval resolve separately:
+
+  dsh.permission -> dsh.env.DSH_PERMISSION_MODE -> inherited shell env ->
+  profile default "workspace-write". The runtime reads it at start; it
+  applies to NEW sessions. A session's logged sandbox/mode outranks the
+  deployment default, so resumed sessions keep their mode.
+  dsh.auto_approve ("off"|"sandbox"|"all") is client-side and process-wide;
+  "sandbox" shows ask+, "all" shows auto. /approval changes the policy and
+  this in-memory mode; "never" is dsh's reject-all policy. The sdk
+  profile's permission presets (read-only, workspace-write,
+  danger-full-access) bundle the two knobs; /permission switches one live.
+  An independent /approval leaves the sandbox alone, so the preset becomes
+  "custom".
+
+To pin the startup model regardless of _current, set BOTH dsh.provider and
+dsh.model (plus dsh.reasoning_effort if a fixed effort is wanted);
+otherwise the last runtime-wide selection wins. :NDSHPermission needs
+wire-plus 0.5.4 and :NDSHApproval needs 0.5.5. The keys table has no
+defaults; every mapping is nil until setup() sets it.
 
 ==============================================================================
 CHROME                                                          *ndsh-chrome*

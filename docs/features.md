@@ -190,6 +190,37 @@ text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
 marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays
 single-select).
 
+## Defaults and precedence
+
+A **new** session does not inherit the active session's route; it uses the
+runtime default, resolved when the runtime starts:
+
+| Value | Resolution (first wins) |
+|---|---|
+| Model/provider | explicit `setup({ dsh = { provider = ..., model = ... } })` → `credentials.json` `_current` → `deepseek-official`/`deepseek-flash` |
+| Reasoning effort | explicit `dsh.reasoning_effort` → `_current.reasoning_effort` → adapter default (`auto`) |
+
+Setting **either** `dsh.provider` or `dsh.model` makes the stored route
+(provider, model **and** effort) ignored; set both to pin the startup
+route. `:NDSHModel!` / `:NDSHReasoning!` update the live runtime default
+and rewrite `_current`, so they change the default for new sessions and
+future nvim runs. Without the bang, only the active session changes; its
+route/effort is persisted in `sessions.json` and re-applied on resume. A
+resumed session also keeps its logged `sandbox/mode` / `approval/policy`,
+which outrank deployment defaults.
+
+| Value | Resolution |
+|---|---|
+| Sandbox mode | `dsh.permission` → `dsh.env.DSH_PERMISSION_MODE` → inherited shell env → profile default `workspace-write`; read at runtime start, **new sessions only** |
+| Approval policy | derived by the sdk profile: `danger-full-access` → `never`, otherwise `ask` |
+| `ask+` / `auto` | ndsh `dsh.auto_approve` (`"off"`/`"sandbox"`/`"all"`), process-wide client-side; live changes are in memory until nvim restarts |
+| Permission preset | profile `permission.presets` + `defaultPreset`; live `/permission`; an independent approval switch derives `custom` |
+
+`:NDSHPermission` / `/permission [preset]` switch a preset live (wire-plus
+0.5.4+); `:NDSHApproval` / `/approval [ask|ask+|auto|never]` switch the
+mode (wire-plus 0.5.5+). Keys are all nil by default and only come from
+`setup()`.
+
 ## Usage
 
 `/usage` (or `:NDSHUsage`) prints two transcript notices: a session token

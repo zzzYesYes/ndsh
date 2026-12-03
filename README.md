@@ -86,6 +86,10 @@ opts = {
 3. Restart Neovim freely: sessions and transcripts come back; resume the last
    one with your `resume` key.
 
+New-session defaults (model, sandbox, approval) resolve in layers; see
+`:help ndsh-defaults` or
+[docs/features.md](docs/features.md#defaults-and-precedence).
+
 ## Commands
 
 | Command | Action |
