@@ -627,6 +627,33 @@ do
   vim.api.nvim_buf_delete(ts_buf, { force = true })
 end
 
+-- Folds created while the chat pane is hidden are applied when it appears.
+do
+  local chat = require("ndsh.ui.chat")
+  local buf = chat.create({}, "fold-deferred-test", "syntax")
+  chat.reasoning(buf, "hidden reason one\nhidden reason two")
+  local win = vim.api.nvim_open_win(buf, false, {
+    relative = "editor",
+    row = 0,
+    col = 0,
+    width = 40,
+    height = 6,
+    style = "minimal",
+  })
+  vim.api.nvim_set_option_value("foldmethod", "manual", { win = win })
+  vim.api.nvim_set_option_value("foldenable", true, { win = win })
+  chat.flush_deferred(buf)
+  local fold = vim.api.nvim_win_call(win, function()
+    return { vim.fn.foldlevel(1), vim.fn.foldclosed(1), vim.fn.foldclosedend(1) }
+  end)
+  check(
+    "hidden reasoning folds when the pane returns",
+    fold[1] == 1 and fold[2] == 1 and fold[3] == 3
+  )
+  vim.api.nvim_win_close(win, true)
+  pcall(vim.api.nvim_buf_delete, buf, { force = true })
+end
+
 -- Sandbox mode env and automatic approval policy.
 do
   local Runtime = require("ndsh.runtime")
@@ -718,6 +745,9 @@ do
   log.info("hello info")
   log.debug("hidden debug")
   log.warn("hello warn")
+  if log.flush then
+    log.flush()
+  end
   local file = log.current_file()
   check("log file created", file ~= nil and vim.fn.filereadable(file) == 1)
   local content = table.concat(vim.fn.readfile(file), "\n")

@@ -23,6 +23,7 @@ local ICONS = { running = "⠋", ok = "✓", err = "✗" }
 ---@field tools table<string, NdsToolRecord>
 ---@field replaying boolean|nil replaying history: queue folds, skip UI churn
 ---@field pending_folds integer[][]|nil { first, last } 0-based fold ranges
+---@field deferred_folds integer[][]|nil folds queued while the pane was hidden
 local states = {}
 
 local function state(buf)
@@ -89,6 +90,13 @@ local function fold_range(buf, first, last)
   end
   local win = find_window(buf)
   if not win then
+    -- The pane is hidden (e.g. a mid-run session switch): folds are
+    -- window-local, so remember the range and create it when the pane is
+    -- displayed again. Without this the block can never be folded.
+    if s then
+      s.deferred_folds = s.deferred_folds or {}
+      s.deferred_folds[#s.deferred_folds + 1] = { first, last }
+    end
     return
   end
   vim.api.nvim_win_call(win, function()
@@ -231,6 +239,24 @@ function M.tool_begin(buf, id, name, summary)
   highlight_line(buf, lnum, "NDSHToolRunning")
 end
 
+---Keep queued fold ranges aligned when lines are inserted above them.
+---@param list integer[][]|nil
+---@param at integer 0-based insertion index
+---@param count integer
+local function shift_folds(list, at, count)
+  if not list then
+    return
+  end
+  for _, range in ipairs(list) do
+    if range[1] >= at then
+      range[1] = range[1] + count
+      range[2] = range[2] + count
+    elseif range[2] >= at then
+      range[2] = range[2] + count
+    end
+  end
+end
+
 ---Insert lines at a 0-based index and keep every still-open tool header's
 ---recorded line accurate.
 ---@param buf integer
@@ -246,6 +272,8 @@ local function insert_at(buf, at, lines, s)
       t.line = t.line + #lines
     end
   end
+  shift_folds(s.pending_folds, at, #lines)
+  shift_folds(s.deferred_folds, at, #lines)
 end
 
 ---Write one finished tool's output under its own header and fold the block.
@@ -378,6 +406,7 @@ function M.reset(buf)
   s.tools = {}
   s.replaying = nil
   s.pending_folds = nil
+  s.deferred_folds = nil
   vim.api.nvim_buf_clear_namespace(buf, M._ns, 0, -1)
 end
 
@@ -388,6 +417,7 @@ function M.begin_replay(buf)
   local s = state(buf)
   s.replaying = true
   s.pending_folds = {}
+  s.deferred_folds = nil
   pcall(vim.treesitter.stop, buf)
   -- Do not let legacy syntax chase the replayed buffer either; the chosen
   -- highlighter is applied once in end_replay.
@@ -404,14 +434,42 @@ function M.end_replay(buf)
   local folds = s.pending_folds or {}
   s.pending_folds = nil
   local win = find_window(buf)
-  if win and #folds > 0 then
-    vim.api.nvim_win_call(win, function()
-      for _, f in ipairs(folds) do
-        pcall(vim.cmd, ("silent! %d,%dfold"):format(f[1] + 1, f[2] + 1))
-      end
-    end)
+  if #folds > 0 then
+    if win then
+      vim.api.nvim_win_call(win, function()
+        for _, f in ipairs(folds) do
+          pcall(vim.cmd, ("silent! %d,%dfold"):format(f[1] + 1, f[2] + 1))
+        end
+      end)
+    else
+      -- Replay finished while the pane was hidden: keep the ranges for
+      -- flush_deferred when the conversation is shown.
+      s.deferred_folds = s.deferred_folds or {}
+      vim.list_extend(s.deferred_folds, folds)
+    end
   end
   start_highlighting(buf)
+end
+
+---Create folds queued while the chat buffer was hidden (live appends or a
+---replay that ended off-screen). Call whenever the pane is displayed.
+---@param buf integer
+function M.flush_deferred(buf)
+  local s = states[buf]
+  local folds = s and s.deferred_folds
+  if not folds or #folds == 0 then
+    return
+  end
+  local win = find_window(buf)
+  if not win then
+    return
+  end
+  s.deferred_folds = nil
+  vim.api.nvim_win_call(win, function()
+    for _, f in ipairs(folds) do
+      pcall(vim.cmd, ("silent! %d,%dfold"):format(f[1] + 1, f[2] + 1))
+    end
+  end)
 end
 
 ---Restore a persisted transcript into an empty chat buffer (the registry

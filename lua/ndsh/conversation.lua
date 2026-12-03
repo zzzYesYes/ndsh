@@ -264,6 +264,7 @@ function M:open()
     self.takeover = wins.takeover
     self.prev_buf = wins.prev_buf
     self.prev_contentful = wins.prev_contentful or false
+    chat.flush_deferred(self.chat_buf)
     self:refresh_chrome()
     self:refresh_branch()
     local commands = require("ndsh.commands")

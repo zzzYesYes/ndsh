@@ -1910,6 +1910,12 @@ end
 ---@param session_filter string|nil session name or id
 function M.show_logs(session_filter)
   local log = require("ndsh.log")
+  -- The file writer batches lines; flush the tail so :NDSHLog shows the
+  -- events that just happened, not the last timer tick. (The batching patch
+  -- is optional; older log modules have no flush.)
+  if log.flush then
+    log.flush()
+  end
   local lines = {}
   local file = log.current_file()
   if file and vim.fn.filereadable(file) == 1 then
