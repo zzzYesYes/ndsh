@@ -358,11 +358,11 @@ function M:refresh_chrome()
       status = self.hooks.spinner_frame()
     end
     local model = self.route and self.route.model or self.cfg.dsh.model
+    -- Reasoning effort sits next to the model on the left; the recorded
+    -- per-session selection wins, and "auto" is an explicit adapter default.
+    -- Unknown (never recorded) falls back to the configured route.
+    local effort = self.effort or self.cfg.dsh.reasoning_effort or "auto"
     local right_parts = {}
-    -- Reasoning effort first; the recorded per-session selection wins, and
-    -- "auto" is an explicit adapter default. Unknown (never recorded) falls
-    -- back to the configured route.
-    right_parts[#right_parts + 1] = self.effort or self.cfg.dsh.reasoning_effort or "auto"
     -- "plan" always shown: highlighted when plan mode is on, greyed out
     -- when off (build is the default).
     right_parts[#right_parts + 1] = self.plan_active and "%#NDSHModePlanActive#plan%*" or "%#NDSHModePlanInactive#plan%*"
@@ -380,7 +380,7 @@ function M:refresh_chrome()
     local right = table.concat(right_parts, " · ")
     input.set_status(
       self.input_win,
-      ("%s · %s%s"):format(status, model, right ~= "" and "%= " .. right .. " " or "")
+      ("%s · %s · %s%s"):format(status, model, effort, right ~= "" and "%= " .. right .. " " or "")
     )
   end
 end

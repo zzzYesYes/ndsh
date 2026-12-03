@@ -105,9 +105,9 @@ updates, leaving the first prompt naming the old model; wire-plus starts a
 fresh request series on a route change (and on the resume re-apply), which
 re-baselines that first prompt with the current model.
 
-The input pane winbar shows agent status and model on the left; right-aligned
-the reasoning effort, plan-mode state, and context usage
-(`high · plan · 12k/128k · 10%`). The message pane's winbar carries the
+The input pane winbar shows agent status, model, and reasoning effort on the
+left (`idle · deepseek-flash · high`); right-aligned are the plan-mode state
+and context usage (`plan · 12k/128k · 10%`). The message pane's winbar carries the
 session name plus, right-aligned, the session cwd and current git branch;
 long names, paths, and branches are shortened with an ellipsis to fit the
 window. The `plan` text is highlighted

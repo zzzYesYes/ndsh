@@ -444,6 +444,10 @@ do
   check("transcript winbar right-aligns the session chrome", chatbar:find("%=", 1, true) ~= nil)
   check("input winbar drops the ndsh prefix", inputbar:find("ndsh", 1, true) == nil)
   check("input winbar no longer shows the directory", inputbar:find("/w/x", 1, true) == nil)
+  check(
+    "input winbar puts effort after the model",
+    inputbar:find("deepseek-flash · auto", 1, true) ~= nil
+  )
   conv.branch = nil
   conv:refresh_chrome()
   chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })
