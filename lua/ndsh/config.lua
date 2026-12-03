@@ -85,6 +85,17 @@ M.defaults = {
     max_tokens = nil, ---@type integer|nil
     --- Receive approval/request server prompts for every tool grant.
     approval = true,
+    --- Sandbox mode for the runtime process (dsh's DSH_PERMISSION_MODE).
+    --- nil inherits dsh's default (workspace-write) or a shell-provided
+    --- value. Applies to NEW sessions only: a resumed session keeps the
+    --- sandbox mode recorded in its session log. "danger-full-access"
+    --- disables the sandbox and makes dsh reject any remaining approval ask;
+    --- "read-only" confines writes to none.
+    permission = nil, ---@type "read-only"|"workspace-write"|"danger-full-access"|nil
+    --- Answer approval requests without prompting: "off" asks; "sandbox"
+    --- auto-allows only dsh's sandbox-escalation asks; "all" auto-allows
+    --- every approval. Decisions are logged at info. Requires approval = true.
+    auto_approve = "off", ---@type "off"|"sandbox"|"all"
     --- Receive user-question/ask server prompts.
     user_questions = true,
     --- Extra environment for the runtime process; stored credentials for
@@ -221,6 +232,25 @@ function M.resolve(opts)
     ("ndsh: markdown_highlight must be 'syntax' or 'treesitter', got %q"):format(
       tostring(cfg.markdown_highlight)
     )
+  )
+  assert(
+    cfg.dsh.permission == nil
+      or cfg.dsh.permission == "read-only"
+      or cfg.dsh.permission == "workspace-write"
+      or cfg.dsh.permission == "danger-full-access",
+    ("ndsh: dsh.permission must be nil, 'read-only', 'workspace-write' or 'danger-full-access', got %q"):format(
+      tostring(cfg.dsh.permission)
+    )
+  )
+  assert(
+    cfg.dsh.auto_approve == "off" or cfg.dsh.auto_approve == "sandbox" or cfg.dsh.auto_approve == "all",
+    ("ndsh: dsh.auto_approve must be 'off', 'sandbox' or 'all', got %q"):format(
+      tostring(cfg.dsh.auto_approve)
+    )
+  )
+  assert(
+    cfg.dsh.auto_approve == "off" or cfg.dsh.approval == true,
+    "ndsh: dsh.auto_approve requires dsh.approval = true (the client must receive approval requests)"
   )
   return cfg
 end

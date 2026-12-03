@@ -32,6 +32,31 @@ local function format_arguments(raw)
   return table.concat(lines, "\n")
 end
 
+---True when an approval reason is dsh's sandbox-escalation ask (a confined
+---command wants to retry with danger-full-access). Matching is limited to
+---that wording so an unrelated approval is never auto-allowed.
+---@param reason string|nil
+---@return boolean
+function M.is_sandbox_escalation(reason)
+  return type(reason) == "string"
+    and reason:lower():find("escalate sandbox to danger-full-access", 1, true) ~= nil
+end
+
+---Decide whether one approval request should be auto-answered instead of
+---prompting. Pure so the policy is testable without UI.
+---@param params table approval/request params
+---@param mode string|nil "off"|"sandbox"|"all"
+---@return string|nil "allowed-once" when the request is auto-approved
+function M.auto_outcome(params, mode)
+  if mode == "all" then
+    return "allowed-once"
+  end
+  if mode == "sandbox" and M.is_sandbox_escalation(params and params.reason) then
+    return "allowed-once"
+  end
+  return nil
+end
+
 --- approval/request: one-shot allow/reject/cancel for one tool operation.
 --- When the tool/call event arrived first, `call` carries its arguments.
 ---@param params { toolName: string, reason: string|nil, callId: string|nil }

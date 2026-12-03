@@ -24,7 +24,8 @@ conversations — no external UI dependencies.
 - **Plan-mode and effort indicators** in the winbar, with live context usage
 - **Esc to interrupt** a running turn (via the wire-plus cordis plugin)
 - **Transcript navigation**: message scanner (telescope), `J`/`K` block jumps
-- **Approvals & user questions** through `vim.ui`, with tool arguments
+- **Approvals & user questions** through `vim.ui`, with tool arguments and
+  opt-in auto-approval for dsh's sandbox escalations
 - **Zero-install runtime**: bootstraps a pinned Node.js + `@deepseek-ai/dsh`
   on first use (`:NDSHInstallRuntime`)
 

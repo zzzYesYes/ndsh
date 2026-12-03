@@ -8,6 +8,20 @@ local log = require("ndsh.log")
 local M = {}
 M.__index = M
 
+---Environment entries derived from the resolved dsh config. `dsh.permission`
+---maps to dsh's DSH_PERMISSION_MODE (the sdk profile reads it to pick the
+---sandbox mode and the matching approval policy); an explicit dsh.env entry
+---wins so a shell-provided mode can always override the ndsh default.
+---@param cfg table resolved ndsh config
+---@return table<string, string>
+function M._permission_env(cfg)
+  local dsh = cfg and cfg.dsh or {}
+  if dsh.permission and (dsh.env or {}).DSH_PERMISSION_MODE == nil then
+    return { DSH_PERMISSION_MODE = dsh.permission }
+  end
+  return {}
+end
+
 ---Resolve the runtime argv: explicit dsh.cmd, an installed dsh, the managed
 ---bootstrap runtime (:NDSHInstallRuntime), or the source checkout used for
 ---development.
@@ -138,7 +152,8 @@ function M:start()
   -- merge underneath, and the initialize provider's own entry wins any
   -- shared variable name.
   local credentials = require("ndsh.credentials")
-  local env = vim.tbl_extend("force", self.cfg.dsh.env or {}, credentials.env_all(self.cfg.store_path))
+  local env = vim.tbl_extend("force", M._permission_env(self.cfg), self.cfg.dsh.env or {})
+  env = vim.tbl_extend("force", env, credentials.env_all(self.cfg.store_path))
   env = vim.tbl_extend("force", env, credentials.env_for(self.cfg.dsh.provider, self.cfg.store_path))
   local ok, job_or_err = pcall(Job.spawn, cmd, {
     env = next(env) and env or nil,

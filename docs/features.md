@@ -150,6 +150,16 @@ Tool approvals (`dsh.approval`) and structured user questions
 allow once / reject / cancel, with the tool's arguments shown when the
 `tool/call` event arrived first. Dismissing is never an approval.
 
+dsh's sandbox asks for approval when a confined command needs to write
+outside the session's working directory (`escalate sandbox to
+danger-full-access`). `dsh.auto_approve = "sandbox"` answers those
+automatically (logged at info, no prompt); `"all"` answers every approval;
+`"off"` (the default) asks. `dsh.permission` selects the sandbox mode for
+**new** sessions (`read-only`, `workspace-write`, `danger-full-access`);
+resumed sessions keep the mode recorded in their session log. The SDK wire
+has no live permission-preset switch, so a mode change applies on the next
+runtime start, and existing sessions keep their logged mode.
+
 Option questions always end with a "Type your own answer…" entry for free
 text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
 marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays
@@ -221,4 +231,6 @@ captured stderr.
 | `dsh.reasoning_efforts` | off/low/high/max | picker choices for `:NDSHReasoning` |
 | `dsh.version` / `dsh.node_version` | pinned | managed bootstrap versions |
 | `dsh.approval` / `dsh.user_questions` | `true` | server request bridges |
+| `dsh.permission` | nil | sandbox mode for new sessions; nil keeps dsh's default |
+| `dsh.auto_approve` | `"off"` | `"sandbox"` auto-allows sandbox escalations, `"all"` every approval |
 | `dsh.env` | `{}` | extra runtime environment |

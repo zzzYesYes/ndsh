@@ -174,13 +174,19 @@ def run_query(msg, explicit_route=None):
     elif "approve" in text:
         # Real runtime order: the tool/call event lands when the call is
         # admitted, before the approval gates its execution.
+        reason = (
+            "escalate sandbox to danger-full-access: test"
+            if "sandbox" in text
+            else "fake approval"
+        )
+        outcome_label = "sandbox approval outcome" if "sandbox" in text else "approval outcome"
         event(session_id, "tool/call", {
             "turn": 1, "step": 1, "callId": "c-1", "name": "bash",
             "arguments": '{"command":"needs-approval"}',
         })
         send({
             "jsonrpc": "2.0", "id": "srv-1", "method": "approval/request",
-            "params": {"sessionId": session_id, "toolName": "bash", "callId": "c-1", "reason": "fake approval"},
+            "params": {"sessionId": session_id, "toolName": "bash", "callId": "c-1", "reason": reason},
         })
         # Block until the client's response to srv-1 arrives.
         for line in sys.stdin:
@@ -192,7 +198,7 @@ def run_query(msg, explicit_route=None):
             "turn": 1, "step": 1,
             "message": {
                 "toolCallId": "c-1",
-                "content": text_block("approval outcome: %s" % outcome),
+                "content": text_block("%s: %s" % (outcome_label, outcome)),
                 "isError": outcome != "allowed-once",
             },
         })

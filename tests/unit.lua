@@ -399,6 +399,28 @@ do
     "markdown_highlight rejects unknown modes",
     not pcall(config.resolve, { markdown_highlight = "auto" })
   )
+  check(
+    "permission accepts the dsh sandbox modes",
+    pcall(config.resolve, { dsh = { permission = "danger-full-access" } })
+      and pcall(config.resolve, { dsh = { permission = "read-only" } })
+  )
+  check(
+    "permission rejects an unknown mode",
+    not pcall(config.resolve, { dsh = { permission = "sandbox" } })
+  )
+  check(
+    "auto_approve accepts the three policies",
+    pcall(config.resolve, { dsh = { auto_approve = "sandbox" } })
+      and pcall(config.resolve, { dsh = { auto_approve = "all" } })
+  )
+  check(
+    "auto_approve rejects an unknown policy",
+    not pcall(config.resolve, { dsh = { auto_approve = "always" } })
+  )
+  check(
+    "auto_approve requires approval requests",
+    not pcall(config.resolve, { dsh = { auto_approve = "all", approval = false } })
+  )
   local frames = { "|", "/", "-", "\\" }
   local frame_idx = 1
   -- The branch lookup spawns a child process in production; keep this unit
@@ -567,6 +589,42 @@ do
   end
   vim.api.nvim_buf_delete(syntax_buf, { force = true })
   vim.api.nvim_buf_delete(ts_buf, { force = true })
+end
+
+-- Sandbox mode env and automatic approval policy.
+do
+  local Runtime = require("ndsh.runtime")
+  local cfg = { dsh = { permission = "danger-full-access", env = {} } }
+  check(
+    "dsh.permission maps to DSH_PERMISSION_MODE",
+    Runtime._permission_env(cfg).DSH_PERMISSION_MODE == "danger-full-access"
+  )
+  check(
+    "explicit dsh.env wins over dsh.permission",
+    Runtime._permission_env({
+      dsh = { permission = "danger-full-access", env = { DSH_PERMISSION_MODE = "read-only" } },
+    }).DSH_PERMISSION_MODE == nil
+  )
+  check(
+    "no permission means no injected env",
+    next(Runtime._permission_env({ dsh = { env = {} } })) == nil
+  )
+
+  local prompts = require("ndsh.ui.prompts")
+  local escalation = "escalate sandbox to danger-full-access: write outside the workspace"
+  check("sandbox escalation is recognised", prompts.is_sandbox_escalation(escalation))
+  check("ordinary approvals are not escalations", not prompts.is_sandbox_escalation("allow bash?"))
+  check("auto off never approves", prompts.auto_outcome({ reason = escalation }, "off") == nil)
+  check(
+    "auto sandbox approves only escalations",
+    prompts.auto_outcome({ reason = escalation }, "sandbox") == "allowed-once"
+      and prompts.auto_outcome({ reason = "other" }, "sandbox") == nil
+  )
+  check(
+    "auto all approves everything",
+    prompts.auto_outcome({ reason = "other" }, "all") == "allowed-once"
+      and prompts.auto_outcome({}, "all") == "allowed-once"
+  )
 end
 
 -- Session registry persistence roundtrip.

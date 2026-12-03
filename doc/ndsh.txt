@@ -112,6 +112,18 @@ setup({}) accepts, among others:
   store_path        credentials/session store location
   dsh.version       pinned @deepseek-ai/dsh version for the managed runtime
   dsh.node_version  pinned Node.js release for the managed runtime
+  dsh.permission    "read-only" | "workspace-write" | "danger-full-access":
+                    sandbox mode for NEW sessions; nil keeps dsh's default.
+                    Resumed sessions keep the mode recorded in their log.
+  dsh.auto_approve  "off" | "sandbox" | "all": answer approvals without
+                    prompting ("sandbox" auto-allows only dsh's sandbox
+                    escalations); decisions are logged at info
+
+dsh prompts for approval when a confined command needs to escalate to
+danger-full-access (writing outside the session's working directory). Set
+dsh.auto_approve = "sandbox" to allow those asks automatically while normal
+commands stay confined, or dsh.permission = "danger-full-access" to run new
+sessions without a sandbox. Both take effect at runtime start.
 
                                                           *ndsh-runtime*
 Runtime argv resolution order: dsh.cmd, `dsh` on $PATH, the managed

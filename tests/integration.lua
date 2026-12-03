@@ -71,6 +71,8 @@ ndsh.setup({
     cmd = { "python3", vim.fn.getcwd() .. "/tests/fixtures/fake_dsh.py" },
     provider = "fake",
     model = "fake-v1",
+    -- Sandbox escalations are auto-approved; ordinary approvals still prompt.
+    auto_approve = "sandbox",
     -- File-backed wire-session store: the restarted runtime process resumes
     -- sessions the previous one created, like real dsh's on-disk store.
     env = { FAKE_DSH_STORE = store_dir .. "/wire_sessions" },
@@ -262,6 +264,21 @@ local settled = vim.wait(5000, function()
   return has_status(input_win, "idle")
 end, 50)
 check("approval turn settles to idle", settled)
+
+-- 2b. A sandbox-escalation approval is auto-approved: no prompt, allowed-once.
+approval_prompt = nil
+ndsh._on_send("approve sandbox escalation")
+local auto_approved = vim.wait(10000, function()
+  return chat_text():find("sandbox approval outcome: allowed%-once") ~= nil
+end, 100)
+check("sandbox escalation auto-approved", auto_approved)
+check("auto-approved escalation never prompts", approval_prompt == nil)
+check(
+  "auto-approved turn settles to idle",
+  vim.wait(5000, function()
+    return has_status(input_win, "idle")
+  end, 50)
+)
 
 -- 3. Restart races a booting/finished process: the new generation must
 -- reach ready and serve prompts; the old process's exit must not poison it.

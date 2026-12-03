@@ -820,6 +820,12 @@ function M._ensure_runtime()
       vim.notify(msg, level)
     end,
     on_approval = function(params, respond)
+      local auto = prompts.auto_outcome(params, state.cfg.dsh.auto_approve)
+      if auto then
+        require("ndsh.log").info("auto-approved approval", params.toolName, params.reason)
+        respond({ outcome = auto })
+        return
+      end
       local conv = params.sessionId and state.by_id[params.sessionId] or nil
       -- The wire carries no arguments; correlate the callId with the
       -- tool/call event when it arrived first (real runtime order).
