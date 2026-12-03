@@ -26,7 +26,8 @@ conversations — no external UI dependencies.
 - **Transcript navigation**: message scanner (telescope), `J`/`K` block jumps
 - **Approvals & user questions** through `vim.ui`, with tool arguments and
   opt-in auto-approval for dsh's sandbox escalations; sandbox/approval
-  presets can be switched live (`:NDSHPermission`)
+  presets and the approval policy can be switched live (`:NDSHPermission`,
+  `:NDSHApproval`)
 - **Zero-install runtime**: bootstraps a pinned Node.js + `@deepseek-ai/dsh`
   on first use (`:NDSHInstallRuntime`)
 

@@ -293,6 +293,15 @@ local switched = vim.wait(5000, function()
 end, 50)
 check("live permission switch updates the winbar", switched)
 
+-- 2d. Independent approval policy: ask on top of full access (a combination
+-- no preset offers); the sandbox mode is untouched.
+ndsh.select_approval("ask")
+local approval_switched = vim.wait(5000, function()
+  local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
+  return bar:find("full·ask+", 1, true) ~= nil
+end, 50)
+check("live approval switch updates the winbar", approval_switched)
+
 -- 3. Restart races a booting/finished process: the new generation must
 -- reach ready and serve prompts; the old process's exit must not poison it.
 ndsh.restart_session()

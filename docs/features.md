@@ -173,6 +173,12 @@ preset argument (`:NDSHPermission danger-full-access`) switches directly.
 Stock runtimes and older wire-plus builds show a notice and keep the
 restart-based path.
 
+`:NDSHApproval` (`keys.approval`, e.g. `<leader>ana`) switches the approval
+policy on its own: `ask` prompts, `never` rejects every approval ask. The
+sandbox mode stays as-is, so the permission preset becomes `custom`; the
+winbar shows the resulting pair (e.g. `full·ask`). This needs wire-plus
+v0.5.5.
+
 Option questions always end with a "Type your own answer…" entry for free
 text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`
 marks, `<CR>` confirms; a plain `vim.ui.select` fallback stays

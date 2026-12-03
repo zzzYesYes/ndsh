@@ -272,6 +272,7 @@ function M.setup(opts)
   map(state.cfg.keys.model, M.select_model, "Select ndsh model")
   map(state.cfg.keys.reasoning, M.select_reasoning_effort, "Select ndsh reasoning effort")
   map(state.cfg.keys.permission, M.select_permission, "Select ndsh permission preset")
+  map(state.cfg.keys.approval, M.select_approval, "Select ndsh approval policy")
   map(state.cfg.keys.connect, M.connect, "Connect ndsh provider")
   map(state.cfg.keys.new_session, function()
     M.new_session()
@@ -1705,6 +1706,61 @@ function M.select_permission(preset)
         apply(choice.value)
       end
     end)
+  end)
+end
+
+---Live approval-policy picker (:NDSHApproval). "ask" prompts for approvals
+---(ndsh's auto_approve still applies); "never" rejects every ask. The
+---sandbox mode is untouched, so the permission preset derives as "custom".
+---A policy argument switches directly.
+---@param policy string|nil
+function M.select_approval(policy)
+  ensure_setup()
+  local conv = state.active
+  if not conv then
+    vim.notify("ndsh: no active session", vim.log.levels.WARN)
+    return
+  end
+  local rt = state.runtime
+  if not (rt and rt.state == "ready") then
+    vim.notify("ndsh: runtime not ready; use :NDSHRestart", vim.log.levels.WARN)
+    return
+  end
+  if not rt:supports("session/set_approval") then
+    vim.notify(
+      "ndsh: live approval switching needs ndsh-dsh-wire-plus v0.5.5+ (restart to install)",
+      vim.log.levels.WARN
+    )
+    return
+  end
+  local function apply(name)
+    rt:set_approval(conv.id, name, function(err)
+      if err then
+        vim.notify(
+          "ndsh: approval switch failed: " .. tostring(err.message or vim.inspect(err)),
+          vim.log.levels.ERROR
+        )
+        return
+      end
+      vim.notify(("ndsh: %s approval policy → %s"):format(conv.name, name), vim.log.levels.INFO)
+    end)
+  end
+  if policy and policy ~= "" then
+    apply(policy)
+    return
+  end
+  vim.ui.select({
+    { value = "ask", label = "ask — prompt when approval is needed" },
+    { value = "never", label = "never — reject every approval ask" },
+  }, {
+    prompt = "ndsh: approval policy",
+    format_item = function(item)
+      return item.label .. (item.value == conv.approval_policy and "  (current)" or "")
+    end,
+  }, function(choice)
+    if choice then
+      apply(choice.value)
+    end
   end)
 end
 

@@ -20,7 +20,8 @@ M.defaults = {
     --- setup(), e.g. keys = { toggle = "<leader>ant", sessions =
     --- "<leader>ans", messages = "<leader>anm", resume = "<leader>anr",
     --- model = "<leader>anM", reasoning = "<leader>ane",
-    --- permission = "<leader>anp", new_session = "<leader>ann" }.
+    --- permission = "<leader>anp", approval = "<leader>ana",
+    --- new_session = "<leader>ann" }.
     toggle = nil, ---@type string|nil
     sessions = nil, ---@type string|nil
     messages = nil, ---@type string|nil
@@ -29,6 +30,8 @@ M.defaults = {
     reasoning = nil, ---@type string|nil
     --- Live sandbox/approval preset picker (needs ndsh-dsh-wire-plus v0.5.4).
     permission = nil, ---@type string|nil
+    --- Live approval-policy picker (ask/never; wire-plus v0.5.5).
+    approval = nil, ---@type string|nil
     connect = nil, ---@type string|nil
     --- Plan-mode toggle in the input pane (insert and normal mode).
     plan_toggle = nil, ---@type string|nil

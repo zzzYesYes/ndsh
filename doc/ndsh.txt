@@ -95,6 +95,9 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHPermission [preset]
                      Switch this session's sandbox/approval preset live;
                      without an argument, opens the preset picker
+  :NDSHApproval [policy]
+                     Switch this session's approval policy (ask/never)
+                     without changing the sandbox mode
   :NDSHUsage         Show the provider account balance
   :NDSHStop          Stop the runtime
   :NDSHRestart       Restart the runtime

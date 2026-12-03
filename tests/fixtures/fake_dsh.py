@@ -268,13 +268,13 @@ def main():
                 "result": {
                     "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
                     "ndshWirePlus": {
-                        "version": "0.5.4",
+                        "version": "0.5.5",
                         "features": [
                             "session/cancel", "session/history",
                             "session/grant-writable-root", "session/set_model",
                             "session/set_model#session", "session/set_default_model",
                             "session/query#route", "session/set_permission",
-                            "session/permission_catalog",
+                            "session/permission_catalog", "session/set_approval",
                         ],
                     },
                 },
@@ -345,6 +345,17 @@ def main():
             event(sid, "permission/preset", {"preset": preset})
             event(sid, "sandbox/mode", {"mode": specs[preset][0]})
             event(sid, "approval/policy", {"policy": specs[preset][1]})
+        elif method == "session/set_approval":
+            p = msg["params"]
+            sid = p["sessionId"]
+            policy = p["policy"]
+            if policy not in ("ask", "never"):
+                send({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": -32602, "message": 'unknown approval policy "%s"' % policy,
+                }})
+                continue
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {"policy": policy}})
+            event(sid, "approval/policy", {"policy": policy})
         elif method == "session/working-directory/set":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
         elif method == "session/grant-writable-root":

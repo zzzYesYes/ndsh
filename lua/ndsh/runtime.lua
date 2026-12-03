@@ -425,6 +425,25 @@ function M:set_permission(session_id, preset, cb)
   end)
 end
 
+---Switch one session's approval policy (ask/never) independently of its
+---sandbox preset (session/set_approval, wire-plus v0.5.5).
+---@param session_id string
+---@param policy string
+---@param cb fun(err: table|nil)|nil
+function M:set_approval(session_id, policy, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/set_approval", { sessionId = session_id, policy = policy }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 ---Session/set_model params for one route.
 ---@param provider string
 ---@param model string

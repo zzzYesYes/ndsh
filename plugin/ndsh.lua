@@ -55,6 +55,10 @@ vim.api.nvim_create_user_command("NDSHPermission", function(opts)
   require("ndsh").select_permission(opts.args ~= "" and opts.args or nil)
 end, { desc = "Switch this session's sandbox/approval preset", nargs = "?" })
 
+vim.api.nvim_create_user_command("NDSHApproval", function(opts)
+  require("ndsh").select_approval(opts.args ~= "" and opts.args or nil)
+end, { desc = "Switch this session's approval policy (ask/never)", nargs = "?" })
+
 vim.api.nvim_create_user_command("NDSHUsage", function()
   require("ndsh").usage()
 end, { desc = "Show the provider account balance" })
