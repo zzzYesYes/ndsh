@@ -37,6 +37,18 @@ local registry = {
       require("ndsh").set_cwd(conv, args ~= "" and args or nil)
     end,
   },
+  permission = {
+    desc = "Switch the session's sandbox/approval preset",
+    run = function(_, args)
+      require("ndsh").select_permission(args ~= "" and args or nil)
+    end,
+  },
+  approval = {
+    desc = "Switch the session's approval policy (ask/ask+/auto/never)",
+    run = function(_, args)
+      require("ndsh").select_approval(args ~= "" and args or nil)
+    end,
+  },
 }
 
 ---Registered LOCAL command names, for the highlight pattern.
@@ -52,9 +64,9 @@ end
 
 ---Commands the dsh runtime routes natively in the sdk profile. Verified
 ---against a live runtime: compact, goal and plan resolve as commands;
----export, feedback and permission are Host/Web-side and fall through as
----plain prompts on this wire. Never intercepted locally. Kept in sync
----manually until the SDK exposes a catalog query.
+---export and feedback are Host/Web-side and fall through as plain prompts
+---on this wire. Never intercepted locally. Kept in sync manually until the
+---SDK exposes a catalog query.
 ---@return string[]
 function M.wire_names()
   return { "compact", "goal", "plan" }

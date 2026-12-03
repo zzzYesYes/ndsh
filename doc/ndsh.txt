@@ -62,6 +62,13 @@ Local commands — handled by the plugin, never sent to the wire:
   /rename {name}     Rename the current session (shown on its winbar)
   /usage             Show session tokens and the provider account balance
   /cwd [dir]         Set the session's working directory (default: nvim's)
+  /permission [preset]
+                     Switch the sandbox/approval preset live
+  /approval [mode]   Switch the approval mode live:
+                       ask    prompt for every approval
+                       ask+   auto-allow sandbox escalations, prompt the rest
+                       auto   auto-allow every approval
+                       never  reject every approval ask
 
 Runtime commands — routed natively by the dsh SDK profile (verified
 against a live runtime; unknown slash text is sent to the wire unchanged):
@@ -71,8 +78,8 @@ against a live runtime; unknown slash text is sent to the wire unchanged):
   /plan              Toggle plan mode
 
 Not routed in the sdk profile (they fall through to the model as plain
-prompts; they are Host/Web-side commands): /export, /feedback,
-/permission. The runtime also accepts the Chinese spellings 压缩 目标
+prompts; they are Host/Web-side commands): /export, /feedback.
+The runtime also accepts the Chinese spellings 压缩 目标
 计划 for the routed commands. This list mirrors the verified set until
 the SDK exposes a catalog query.
 

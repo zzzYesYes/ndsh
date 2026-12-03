@@ -174,11 +174,16 @@ preset argument (`:NDSHPermission danger-full-access`) switches directly.
 Stock runtimes and older wire-plus builds show a notice and keep the
 restart-based path.
 
-`:NDSHApproval` (`keys.approval`, e.g. `<leader>ana`) switches the approval
-policy on its own: `ask` prompts, `never` rejects every approval ask. The
-sandbox mode stays as-is, so the permission preset becomes `custom`; the
-winbar shows the resulting pair (e.g. `full·ask`). This needs wire-plus
-v0.5.5.
+`:NDSHApproval` (`keys.approval`, e.g. `<leader>ana`, or `/approval`) picks
+the approval mode: `ask` prompts, `ask+` auto-allows sandbox escalations
+while prompting the rest, `auto` auto-allows every approval, `never` rejects
+every approval ask. The last three are ndsh client-side auto-approval on top
+of dsh's `ask` policy; `never` is dsh's reject-all policy. Switching modes
+updates `dsh.auto_approve` in memory (until nvim restarts) and the sandbox
+mode stays as-is, so the permission preset becomes `custom`. The winbar
+shows the resulting pair (e.g. `full·ask+`). This needs wire-plus v0.5.5.
+`:NDSHPermission` / `/permission [preset]` switches the sandbox/approval
+preset; the approval mode can then be refined independently.
 
 Option questions always end with a "Type your own answer…" entry for free
 text, and `multiSelect` questions open a telescope multi-picker (`<Tab>`

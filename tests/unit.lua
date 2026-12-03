@@ -155,6 +155,11 @@ do
       and not require("ndsh.commands").is_wire_command("plan")
       and not require("ndsh.commands").is_wire_command("hello /plan")
   )
+  check(
+    "permission/approval are local slash commands",
+    vim.tbl_contains(require("ndsh.commands").names(), "permission")
+      and vim.tbl_contains(require("ndsh.commands").names(), "approval")
+  )
 
   local cancelled = projection.project({
     type = "turn/end",
@@ -387,9 +392,9 @@ do
     "completion offers local command",
     #items == 1 and items[1].word == "rename" and items[1].menu == "[local]"
   )
-  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "/p" })
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "/pl" })
   local words = {}
-  for _, item in ipairs(commands.complete(0, "p")) do
+  for _, item in ipairs(commands.complete(0, "pl")) do
     words[#words + 1] = item.word
   end
   table.sort(words)

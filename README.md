@@ -81,7 +81,8 @@ opts = {
 1. `:NDSHConnect` — pick a provider, enter its API key, choose a model from
    the live catalog. Stored owner-only at `stdpath("data")/ndsh/credentials.json`.
 2. Open the panel (your `toggle` key) and chat. `/new [name]` starts another
-   session; `/rename`, `/compact`, `/goal`, `/plan` work in the input.
+   session; `/rename`, `/compact`, `/goal`, `/plan`, `/permission`,
+   `/approval` work in the input.
 3. Restart Neovim freely: sessions and transcripts come back; resume the last
    one with your `resume` key.
 

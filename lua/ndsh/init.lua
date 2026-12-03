@@ -1790,12 +1790,16 @@ function M.select_permission(preset)
   end)
 end
 
----Live approval-policy picker (:NDSHApproval). "ask" prompts for approvals
----(ndsh's auto_approve still applies); "never" rejects every ask. The
----sandbox mode is untouched, so the permission preset derives as "custom".
----A policy argument switches directly.
----@param policy string|nil
-function M.select_approval(policy)
+---Live approval picker (:NDSHApproval, /approval). The choices combine the
+---session's dsh policy with ndsh's client-side auto-approval:
+---  ask   = dsh ask, auto_approve off
+---  ask+  = dsh ask, auto-allow sandbox escalations, prompt the rest
+---  auto  = dsh ask, auto-allow every approval
+---  never = dsh never (reject every approval ask)
+---The sandbox mode is untouched, so the permission preset derives as
+---"custom". An argument switches directly.
+---@param choice string|nil
+function M.select_approval(choice)
   ensure_setup()
   local conv = state.active
   if not conv then
@@ -1814,33 +1818,77 @@ function M.select_approval(policy)
     )
     return
   end
+  local choices = {
+    { value = "ask", label = "ask — prompt for every approval" },
+    { value = "ask+", label = "ask+ — auto-allow sandbox escalations, prompt the rest" },
+    { value = "auto", label = "auto — auto-allow every approval" },
+    { value = "never", label = "never — reject every approval ask" },
+  }
+  local by_value = {}
+  for _, item in ipairs(choices) do
+    by_value[item.value] = item
+  end
+  local function effective()
+    if conv.approval_policy == "never" then
+      return "never"
+    end
+    if conv.approval_policy == "ask" then
+      local auto = state.cfg.dsh.auto_approve
+      if auto == "sandbox" then
+        return "ask+"
+      elseif auto == "all" then
+        return "auto"
+      end
+      return "ask"
+    end
+    return nil
+  end
   local function apply(name)
-    rt:set_approval(conv.id, name, function(err)
+    if not by_value[name] then
+      vim.notify("ndsh: approval must be ask, ask+ or auto or never", vim.log.levels.WARN)
+      return
+    end
+    local target_policy = name == "never" and "never" or "ask"
+    -- never leaves the ndsh auto mode as it was: dsh rejects asks before an
+    -- answerer runs, so it only takes effect again after returning to ask.
+    local target_auto = name == "never" and state.cfg.dsh.auto_approve or ({
+      ask = "off",
+      ["ask+"] = "sandbox",
+      auto = "all",
+    })[name]
+    local previous_auto = state.cfg.dsh.auto_approve
+    state.cfg.dsh.auto_approve = target_auto
+    conv:refresh_chrome()
+    if conv.approval_policy == target_policy then
+      vim.notify(("ndsh: %s approval → %s"):format(conv.name, name), vim.log.levels.INFO)
+      return
+    end
+    rt:set_approval(conv.id, target_policy, function(err)
       if err then
+        state.cfg.dsh.auto_approve = previous_auto
+        conv:refresh_chrome()
         vim.notify(
           "ndsh: approval switch failed: " .. tostring(err.message or vim.inspect(err)),
           vim.log.levels.ERROR
         )
         return
       end
-      vim.notify(("ndsh: %s approval policy → %s"):format(conv.name, name), vim.log.levels.INFO)
+      vim.notify(("ndsh: %s approval → %s"):format(conv.name, name), vim.log.levels.INFO)
     end)
   end
-  if policy and policy ~= "" then
-    apply(policy)
+  if choice and choice ~= "" then
+    apply(choice)
     return
   end
-  vim.ui.select({
-    { value = "ask", label = "ask — prompt when approval is needed" },
-    { value = "never", label = "never — reject every approval ask" },
-  }, {
+  local current = effective()
+  vim.ui.select(choices, {
     prompt = "ndsh: approval policy",
     format_item = function(item)
-      return item.label .. (item.value == conv.approval_policy and "  (current)" or "")
+      return item.label .. (item.value == current and "  (current)" or "")
     end,
-  }, function(choice)
-    if choice then
-      apply(choice.value)
+  }, function(picked)
+    if picked then
+      apply(picked.value)
     end
   end)
 end

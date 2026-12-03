@@ -293,16 +293,38 @@ local switched = vim.wait(5000, function()
 end, 50)
 check("live permission switch updates the winbar", switched)
 
--- 2d. Independent approval policy: ask on top of full access (a combination
--- no preset offers); the sandbox mode is untouched.
-ndsh.select_approval("ask")
-local approval_switched = vim.wait(5000, function()
+-- 2d. /approval slash commands: ask (auto off), ask+ (auto sandbox), auto.
+ndsh._on_send("/approval ask")
+local ask = vim.wait(5000, function()
+  local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
+  return bar:find("full·ask", 1, true) ~= nil
+end, 50)
+check("/approval ask updates the winbar", ask)
+
+ndsh._on_send("/approval ask+")
+local ask_plus = vim.wait(5000, function()
   local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
   return bar:find("full·ask+", 1, true) ~= nil
 end, 50)
-check("live approval switch updates the winbar", approval_switched)
+check("/approval ask+ enables sandbox auto-approval", ask_plus)
 
--- 2e. Transcript grep: the pane is mirrored to a temp file for the live
+ndsh._on_send("/approval auto")
+local auto = vim.wait(5000, function()
+  local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
+  return bar:find("full·auto", 1, true) ~= nil
+end, 50)
+check("/approval auto allows every approval", auto)
+
+-- 2e. /permission slash command: the preset switch changes the sandbox
+-- (the ndsh auto mode is independent and stays "auto").
+ndsh._on_send("/permission workspace-write")
+local preset_switched = vim.wait(5000, function()
+  local bar = vim.api.nvim_get_option_value("winbar", { win = input_win })
+  return bar:find("ww·auto", 1, true) ~= nil
+end, 50)
+check("/permission switches the preset", preset_switched)
+
+-- 2f. Transcript grep: the pane is mirrored to a temp file for the live
 -- ripgrep picker (telescope), so typing filters with ripgrep and selecting
 -- jumps back to the transcript line.
 local grep_opts
