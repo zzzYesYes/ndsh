@@ -20,7 +20,7 @@ M.defaults = {
     --- setup(), e.g. keys = { toggle = "<leader>ant", sessions =
     --- "<leader>ans", messages = "<leader>anm", resume = "<leader>anr",
     --- model = "<leader>anM", reasoning = "<leader>ane",
-    --- permission = "<leader>anP", new_session = "<leader>ann" }.
+    --- permission = "<leader>anp", new_session = "<leader>ann" }.
     toggle = nil, ---@type string|nil
     sessions = nil, ---@type string|nil
     messages = nil, ---@type string|nil

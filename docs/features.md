@@ -166,7 +166,7 @@ escalations are auto-allowed and `auto` when every approval is. `full` and
 `never` are warning-highlighted.
 
 Live switching: `:NDSHPermission` (or `keys.permission`, e.g.
-`<leader>anP`) opens the runtime's permission-preset picker and switches the
+`<leader>anp`) opens the runtime's permission-preset picker and switches the
 active session through `wire-plus` v0.5.4's `session/set_permission`; the
 session's `sandbox/mode`/`approval/policy` events update the winbar. A
 preset argument (`:NDSHPermission danger-full-access`) switches directly.
