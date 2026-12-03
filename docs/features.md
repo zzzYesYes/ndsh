@@ -63,6 +63,7 @@ switch.
 | Action | Key / command |
 |---|---|
 | Scan messages | `messages` key, `:NDSHMessages`, `s` in the message pane — telescope picker, fuzzy on full text, live preview |
+| Grep transcript | `grep` key, `:NDSHGrep` — live ripgrep over a temp mirror of the pane; selecting jumps to the matching transcript line |
 | Next / previous block | `J` / `K` in the message pane — lands on block headers, folds stay closed; one way, no wrap |
 | Folds | `<Tab>` / `za` toggle, `zR` / `zM` open/close all |
 | Search | `/` (native) |

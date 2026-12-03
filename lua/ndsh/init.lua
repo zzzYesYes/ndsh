@@ -268,6 +268,7 @@ function M.setup(opts)
   map(state.cfg.keys.toggle, M.toggle, "Toggle ndsh panel")
   map(state.cfg.keys.sessions, M.sessions, "Navigate ndsh sessions")
   map(state.cfg.keys.messages, M.messages, "Scan ndsh messages")
+  map(state.cfg.keys.grep, M.grep, "Grep ndsh transcript")
   map(state.cfg.keys.resume, M.resume_last, "Resume last ndsh session")
   map(state.cfg.keys.model, M.select_model, "Select ndsh model")
   map(state.cfg.keys.reasoning, M.select_reasoning_effort, "Select ndsh reasoning effort")
@@ -566,6 +567,86 @@ function M.messages()
       conv:mark_read()
     end
   end)
+end
+
+---Live grep over the active transcript (:NDSHGrep). The pane is mirrored to
+---a temp file so the same ripgrep picker as the project grep works on it;
+---selecting a hit jumps to that transcript line. Falls back to the fuzzy
+---buffer picker when live_grep is unavailable.
+function M.grep()
+  ensure_setup()
+  local conv = state.active
+  if not conv or not (conv.chat_buf and vim.api.nvim_buf_is_valid(conv.chat_buf)) then
+    vim.notify("ndsh: no transcript to grep; :NDSHNew to create one", vim.log.levels.INFO)
+    return
+  end
+  if not conv:is_open() then
+    M.open()
+  end
+  if conv.chat_win and vim.api.nvim_win_is_valid(conv.chat_win) then
+    vim.fn.win_gotoid(conv.chat_win)
+  end
+  local ok, builtin = pcall(require, "telescope.builtin")
+  if not ok then
+    vim.notify("ndsh: telescope is required for transcript grep", vim.log.levels.WARN)
+    return
+  end
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local file = dir .. "/transcript.txt"
+  local lines = vim.api.nvim_buf_get_lines(conv.chat_buf, 0, -1, false)
+  if vim.fn.writefile(lines, file) ~= 0 then
+    pcall(vim.fn.delete, dir, "rf")
+    vim.notify("ndsh: could not stage the transcript for grep", vim.log.levels.ERROR)
+    return
+  end
+  local function cleanup()
+    pcall(vim.fn.delete, dir, "rf")
+  end
+  local function jump(entry)
+    cleanup()
+    if not entry or not entry.lnum then
+      return
+    end
+    if conv.chat_win and vim.api.nvim_win_is_valid(conv.chat_win) then
+      vim.fn.win_gotoid(conv.chat_win)
+      vim.api.nvim_win_set_cursor(conv.chat_win, { entry.lnum, 0 })
+      vim.api.nvim_win_call(conv.chat_win, function()
+        vim.cmd("normal! zvzz")
+      end)
+      conv:mark_read()
+    end
+  end
+  local function fallback(err)
+    cleanup()
+    local okf, ferr = pcall(builtin.current_buffer_fuzzy_find, {
+      prompt_title = "ndsh transcript (fuzzy)",
+    })
+    if not okf then
+      vim.notify("ndsh: transcript grep failed: " .. tostring(err or ferr), vim.log.levels.ERROR)
+    end
+  end
+  local okg, err = pcall(builtin.live_grep, {
+    cwd = dir,
+    search_dirs = { dir },
+    prompt_title = "ndsh transcript grep",
+    attach_mappings = function(prompt_bufnr)
+      local actions = require("telescope.actions")
+      local action_state = require("telescope.actions.state")
+      actions.select_default:replace(function()
+        jump(action_state.get_selected_entry())
+        actions.close(prompt_bufnr)
+      end)
+      vim.keymap.set({ "i", "n" }, "<Esc>", function()
+        cleanup()
+        actions.close(prompt_bufnr)
+      end, { buffer = prompt_bufnr })
+      return true
+    end,
+  })
+  if not okg then
+    fallback(err)
+  end
 end
 
 ---Rename the active conversation (:NDSHRename and /rename).

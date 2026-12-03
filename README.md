@@ -23,7 +23,8 @@ conversations — no external UI dependencies.
   per-session resumes keep context across runtime restarts
 - **Plan-mode and effort indicators** in the winbar, with live context usage
 - **Esc to interrupt** a running turn (via the wire-plus cordis plugin)
-- **Transcript navigation**: message scanner (telescope), `J`/`K` block jumps
+- **Transcript navigation**: message scanner (telescope), live transcript
+  grep, `J`/`K` block jumps
 - **Approvals & user questions** through `vim.ui`, with tool arguments and
   opt-in auto-approval for dsh's sandbox escalations; sandbox/approval
   presets and the approval policy can be switched live (`:NDSHPermission`,
@@ -93,6 +94,7 @@ opts = {
 | `:NDSHResume` | Resume the most recently active session |
 | `:NDSHSessions` | Session navigator (`<C-d>` deletes an entry) |
 | `:NDSHMessages` | Scan transcript messages and jump to one |
+| `:NDSHGrep` | Live grep the transcript pane and jump to a hit |
 | `:NDSHRename [name]` | Rename the current session (or `/rename <name>`) |
 | `:NDSHDelete` | Delete the current session (with confirmation) |
 | `:NDSHConnect` | Connect a provider (masked key entry, validated; DeepSeek also offers browser login) |

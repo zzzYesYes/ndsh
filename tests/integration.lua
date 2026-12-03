@@ -302,6 +302,25 @@ local approval_switched = vim.wait(5000, function()
 end, 50)
 check("live approval switch updates the winbar", approval_switched)
 
+-- 2e. Transcript grep: the pane is mirrored to a temp file for the live
+-- ripgrep picker (telescope), so typing filters with ripgrep and selecting
+-- jumps back to the transcript line.
+local grep_opts
+package.loaded["telescope.builtin"] = {
+  live_grep = function(opts)
+    grep_opts = opts
+  end,
+}
+ndsh.grep()
+package.loaded["telescope.builtin"] = nil
+check("transcript grep opens the live picker", grep_opts ~= nil)
+if grep_opts then
+  local dir = grep_opts.search_dirs[1]
+  local mirror = table.concat(vim.fn.readfile(dir .. "/transcript.txt"), "\n")
+  check("transcript grep mirrors the transcript", mirror:find("FAKE-OUTRO", 1, true) ~= nil)
+  pcall(vim.fn.delete, dir, "rf")
+end
+
 -- 3. Restart races a booting/finished process: the new generation must
 -- reach ready and serve prompts; the old process's exit must not poison it.
 ndsh.restart_session()

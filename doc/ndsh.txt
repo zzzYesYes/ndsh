@@ -87,6 +87,8 @@ COMMANDS                                                     *ndsh-commands*
   :NDSHSessions      Session navigator (telescope or vim.ui picker;
                      <C-d> in the telescope picker deletes an entry)
   :NDSHMessages      Scan transcript messages and jump to one
+  :NDSHGrep          Grep the active transcript pane (live ripgrep; jumps
+                     to the matching line)
   :NDSHRename [name] Rename the current session
   :NDSHDelete        Delete the current session (asks for confirmation)
   :NDSHConnect       Connect a provider (stores credentials)
@@ -143,6 +145,7 @@ ALL of them default to nil: ndsh defines no global mappings on its own.
   keys.toggle       panel toggle
   keys.sessions     session navigator
   keys.messages     transcript message scanner
+  keys.grep         live grep over the transcript pane
   keys.resume       resume the most recently active session
   keys.model        model selector
   keys.reasoning    reasoning effort selector

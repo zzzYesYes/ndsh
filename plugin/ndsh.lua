@@ -79,6 +79,10 @@ vim.api.nvim_create_user_command("NDSHMessages", function()
   require("ndsh").messages()
 end, { desc = "Scan transcript messages and jump to one" })
 
+vim.api.nvim_create_user_command("NDSHGrep", function()
+  require("ndsh").grep()
+end, { desc = "Grep the active transcript pane" })
+
 vim.api.nvim_create_user_command("NDSHRename", function(args)
   require("ndsh").rename(args.args ~= "" and args.args or nil)
 end, { desc = "Rename the current session", nargs = "?" })

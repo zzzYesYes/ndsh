@@ -18,13 +18,15 @@ M.defaults = {
     send = { "<C-s>" },
     --- No default keybindings: leader combos are user config. Bind in
     --- setup(), e.g. keys = { toggle = "<leader>ant", sessions =
-    --- "<leader>ans", messages = "<leader>anm", resume = "<leader>anr",
-    --- model = "<leader>anM", reasoning = "<leader>ane",
-    --- permission = "<leader>anp", approval = "<leader>ana",
-    --- new_session = "<leader>ann" }.
+    --- "<leader>anss", messages = "<leader>ansm", grep = "<leader>ansg",
+    --- resume = "<leader>anr", model = "<leader>anM",
+    --- reasoning = "<leader>ane", permission = "<leader>anp",
+    --- approval = "<leader>ana", new_session = "<leader>ann" }.
     toggle = nil, ---@type string|nil
     sessions = nil, ---@type string|nil
     messages = nil, ---@type string|nil
+    --- Live grep over the active transcript pane (telescope live_grep).
+    grep = nil, ---@type string|nil
     resume = nil, ---@type string|nil
     model = nil, ---@type string|nil
     reasoning = nil, ---@type string|nil
