@@ -317,6 +317,44 @@ function M:cancel(session_id, cb)
   end)
 end
 
+---Close a wire session (session/close, wire-plus v0.6.0): cancels any
+---active turn and disposes the agent immediately, instead of leaving it
+---running until the runtime exits. A stock runtime rejects the method.
+---@param session_id string
+---@param cb fun(err: table|nil)|nil
+function M:close(session_id, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/close", { sessionId = session_id }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
+---Delete a wire session (session/delete, wire-plus v0.6.0): close semantics
+---plus removal of the persisted dsh store entry. A stock runtime rejects
+---the method.
+---@param session_id string
+---@param cb fun(err: table|nil)|nil
+function M:delete(session_id, cb)
+  if self.state ~= "ready" then
+    if cb then
+      cb({ message = "runtime not ready" })
+    end
+    return
+  end
+  self.protocol:request("session/delete", { sessionId = session_id }, function(_, err)
+    if cb then
+      cb(err)
+    end
+  end)
+end
+
 ---Fetch a session's wire event log (session/history, wire-plus extension),
 ---paging until the whole log is read. Truncating the replay would drop the
 ---latest plan/model selections and rebuild stale chrome. cb receives

@@ -18,6 +18,11 @@ a harness change, with the reason.
 - `session/grant-writable-root` — write access after `/cwd`.
 - Route changes mark a new request series so the leading system prompt's
   `{{model}}` line is re-baselined (v0.5.3).
+- `session/close` / `session/delete` (v0.6.0) — real session lifecycle:
+  close cancels and disposes the agent immediately; delete also removes the
+  persisted store entry (the jsonl backend has no public delete, so the
+  session directory is addressed via the stat snapshot's header cwd — a
+  pin-sensitive internal to re-verify on dsh upgrades).
 
 ## Remaining
 
@@ -25,10 +30,9 @@ a harness change, with the reason.
    Session-follow adapter, not SDK clients; they see output only when
    `assistant/message` commits. An opt-in chunk notification would unlock
    typewriter rendering — the chat writer's incremental `append()` already
-   supports it.
-2. **Session lifecycle.** No `session/close` or `session/delete`; client-side
-   deletion leaves the wire agent running until the runtime exits and leaves
-   the dsh store entry on disk. Next wire-plus candidate.
+   supports it. Deliberately deferred (not urgent; see TODO.md).
+2. ~~Session lifecycle.~~ Solved in wire-plus v0.6.0 (see above); the
+   local-delete fallback remains for stock runtimes.
 3. **Approval arguments/diffs.** The approval request carries toolName,
    callId, and reason; arguments arrive separately in `tool/call`. Correlating
    works in the common order, but enriching the request (or rendering the diff

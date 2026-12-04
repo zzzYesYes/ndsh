@@ -931,12 +931,22 @@ vim.ui.select = function(_, _, on_choice)
   on_choice("Delete", 1)
 end
 ndsh.delete_session()
-check("delete wipes the transcript buffer", not vim.api.nvim_buf_is_valid(old_buf))
-check(
-  "store drops the deleted session",
-  not table.concat(vim.fn.readfile(store_dir .. "/sessions.json"), "\n"):find("old chat", 1, true)
-)
+-- The wire-plus path runs the teardown in the async wire callback.
+local wiped = vim.wait(5000, function()
+  return not vim.api.nvim_buf_is_valid(old_buf)
+end, 50)
+check("delete wipes the transcript buffer", wiped)
+local dropped = vim.wait(5000, function()
+  return not table.concat(vim.fn.readfile(store_dir .. "/sessions.json"), "\n"):find("old chat", 1, true)
+end, 50)
+check("store drops the deleted session", dropped)
 check("panel falls back to a remaining session", ndsh.is_open())
+-- With session/delete advertised, the wire session is deleted too.
+local wire_deleted = vim.wait(5000, function()
+  local ok, lines = pcall(vim.fn.readfile, store_dir .. "/wire_sessions.deleted")
+  return ok and table.concat(lines, "\n"):find("persisted%-1") ~= nil
+end, 50)
+check("wire delete removes the wire session", wire_deleted)
 
 -- 7. Graceful stop: no error state, winbar shows stopped.
 ndsh.stop_session()
@@ -945,6 +955,29 @@ local stopped = vim.wait(5000, function()
   return win ~= -1 and has_status(win, "stopped")
 end, 50)
 check("stop is quiet and shows stopped", stopped)
+
+-- 8. Stock runtime (no wire-plus caps): delete falls back to local-only
+-- teardown without a wire call. The fixture advertises nothing in stock
+-- mode; flip it per boot and restart.
+vim.fn.writefile({}, store_dir .. "/wire_sessions.stock")
+ndsh.restart_session()
+local conv1_buf = find_chat_buf()
+ndsh._on_send("stock fallback probe")
+local probe_served = vim.wait(10000, function()
+  return table.concat(vim.api.nvim_buf_get_lines(conv1_buf, 0, -1, false), "\n"):find("FAKE%-OUTRO: stock fallback probe") ~= nil
+end, 100)
+check("stock runtime serves prompts", probe_served)
+local deleted_before = table.concat(vim.fn.readfile(store_dir .. "/wire_sessions.deleted"), "\n")
+ndsh.delete_session()
+local stock_wiped = vim.wait(5000, function()
+  return not vim.api.nvim_buf_is_valid(conv1_buf)
+end, 50)
+check("stock fallback tears down locally", stock_wiped)
+check(
+  "stock fallback makes no wire delete call",
+  table.concat(vim.fn.readfile(store_dir .. "/wire_sessions.deleted"), "\n") == deleted_before
+)
+vim.fn.delete(store_dir .. "/wire_sessions.stock")
 
 if failures > 0 then
   print(("%d check(s) failed"):format(failures))

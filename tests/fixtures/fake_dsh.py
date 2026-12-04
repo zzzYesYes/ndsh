@@ -9,7 +9,10 @@ tool events, and the tool result echoes the granted outcome.
 Like real dsh, wire sessions persist across processes: with FAKE_DSH_STORE
 set, session/query records the session id in that file and session/resume
 accepts any recorded id (plus "persisted-*" fixture ids), so a restarted
-runtime resumes earlier sessions instead of starting fresh.
+runtime resumes earlier sessions instead of starting fresh. session/close
+and session/delete record their ids in <store>.closed / <store>.deleted.
+With FAKE_DSH_STOCK set the fixture advertises no wire-plus marker at all
+(stock runtime fallback paths).
 """
 import json
 import os
@@ -33,6 +36,14 @@ session_routes = {}
 session_presets = {}
 
 STORE = os.environ.get("FAKE_DSH_STORE")
+STOCK = os.environ.get("FAKE_DSH_STOCK")
+
+
+def stock_mode():
+    # Stock advertisement can be flipped per boot: integration restarts the
+    # runtime after creating the marker file. A booted process's caps are
+    # fixed, matching a real runtime.
+    return STOCK or (STORE and os.path.exists(STORE + ".stock"))
 
 
 def known_sessions():
@@ -263,22 +274,22 @@ def main():
                 # runtime restarts.
                 with open(STORE + ".boots", "a") as f:
                     f.write("boot\n")
-            send({
-                "jsonrpc": "2.0", "id": msg["id"],
-                "result": {
-                    "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
-                    "ndshWirePlus": {
-                        "version": "0.5.5",
-                        "features": [
-                            "session/cancel", "session/history",
-                            "session/grant-writable-root", "session/set_model",
-                            "session/set_model#session", "session/set_default_model",
-                            "session/query#route", "session/set_permission",
-                            "session/permission_catalog", "session/set_approval",
-                        ],
-                    },
-                },
-            })
+            result = {
+                "serverInfo": {"name": "deepseek-harness-sdk-runtime", "version": "0.0.0-fake"},
+            }
+            if not stock_mode():
+                result["ndshWirePlus"] = {
+                    "version": "0.6.0",
+                    "features": [
+                        "session/cancel", "session/close", "session/delete",
+                        "session/history",
+                        "session/grant-writable-root", "session/set_model",
+                        "session/set_model#session", "session/set_default_model",
+                        "session/query#route", "session/set_permission",
+                        "session/permission_catalog", "session/set_approval",
+                    ],
+                }
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
         elif method == "session/query":
             p = msg["params"]
             sid = p["sessionId"]
@@ -314,6 +325,32 @@ def main():
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
             event(sid, "turn/end", {"turn": 1, "reason": {"kind": "aborted", "reason": {"kind": "user"}}})
             notify("session.status", {"sessionId": sid, "status": "idle"})
+        elif method == "session/close":
+            sid = msg["params"]["sessionId"]
+            if sid not in live_sessions:
+                send({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": -32602, "message": 'unknown session "%s"' % sid,
+                }})
+                continue
+            live_sessions.discard(sid)
+            if STORE:
+                with open(STORE + ".closed", "a") as f:
+                    f.write(sid + "\n")
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+        elif method == "session/delete":
+            sid = msg["params"]["sessionId"]
+            # Delete covers live and persisted-only sessions; only a totally
+            # unknown id is an error (the wire-plus semantics).
+            if sid not in live_sessions and sid not in known_sessions() and not sid.startswith("persisted-"):
+                send({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": -32602, "message": 'unknown session "%s"' % sid,
+                }})
+                continue
+            live_sessions.discard(sid)
+            if STORE:
+                with open(STORE + ".deleted", "a") as f:
+                    f.write(sid + "\n")
+            send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
         elif method == "session/permission_catalog":
             sid = msg["params"].get("sessionId")
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {

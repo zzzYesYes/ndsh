@@ -40,7 +40,7 @@ auto-title from the first prompt (a `/rename`d name is kept).
 | Session navigator | `sessions` key, `:NDSHSessions` — telescope preview shows the transcript tail; `<C-d>` deletes the entry (confirm) |
 | Resume last session | `resume` key, `:NDSHResume` |
 | Rename | `:NDSHRename [name]`, `/rename <name>` |
-| Delete current | `:NDSHDelete` — falls back to the next session, or a fresh provisional one |
+| Delete current | `:NDSHDelete` — falls back to the next session, or a fresh provisional one; with wire-plus ≥ v0.6.0 the wire session is cancelled/disposed and its persisted store entry removed (stock runtimes: local-only) |
 
 Sessions persist across nvim restarts: the registry (`sessions.json`) plus a
 rendered transcript per session (`transcripts/<id>.md`) beside the store.

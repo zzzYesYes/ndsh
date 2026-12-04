@@ -681,9 +681,12 @@ end
 
 ---Delete a conversation (:NDSHDelete and <C-d> in the navigator): confirm,
 ---then remove it from the registry, wipe its transcript buffers, and drop
----its persisted record. The wire session keeps running in the runtime until
----the next restart — the SDK has no session/close (see
----docs/upstream-sdk-plan.md). on_done fires after a confirmed delete.
+---its persisted record. With wire-plus v0.6.0 the wire session is really
+---deleted too: session/delete cancels and disposes the agent and removes
+---the persisted store entry; session/close (no persisted removal) is the
+---degraded path; stock runtimes keep the local-only fallback (the wire
+---agent runs until the runtime exits and the dsh store entry remains —
+---see docs/upstream-sdk-plan.md). on_done fires after a confirmed delete.
 ---@param target table|nil defaults to the active conversation
 ---@param on_done fun()|nil
 function M.delete_session(target, on_done)
@@ -699,10 +702,46 @@ function M.delete_session(target, on_done)
     if choice ~= "Delete" then
       return
     end
-    M._delete_conversation(conv)
-    if on_done then
-      on_done()
+    M._flush_events()
+    -- Local teardown never waits on the wire: a wire failure must not
+    -- strand the registry/transcript behind a zombie wire session.
+    local function teardown()
+      M._delete_conversation(conv)
+      if on_done then
+        on_done()
+      end
     end
+    local rt = state.runtime
+    -- Stored sessions came from disk: their wire ids are real even when
+    -- this runtime never resumed them (session/delete works via stat).
+    -- session/close needs a live agent, so it is gated on wire_touched.
+    if rt and rt.state == "ready" then
+      local log = require("ndsh.log")
+      local function wire_done(method)
+        return function(err)
+          if err then
+            log.warn(method, "failed for", conv.id, err)
+            vim.notify(
+              ("ndsh: wire %s failed (%s) — removed locally; the runtime may still hold the session"):format(
+                method,
+                tostring(err.message or err)
+              ),
+              vim.log.levels.WARN
+            )
+          end
+          teardown()
+        end
+      end
+      if rt:supports("session/delete") and (conv.wire_touched or conv.stored) then
+        rt:delete(conv.id, wire_done("session/delete"))
+        return
+      end
+      if rt:supports("session/close") and conv.wire_touched then
+        rt:close(conv.id, wire_done("session/close"))
+        return
+      end
+    end
+    teardown()
   end)
 end
 

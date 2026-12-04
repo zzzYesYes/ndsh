@@ -27,37 +27,61 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   pane, sending a prompt, or reopening the panel re-engages. Fixed a latent
   WinClosed race the tests exposed: a stale scheduled handler from an
   earlier close could tear down a freshly reopened panel.
+- Real session close/delete via wire-plus v0.6.0: `session/close` cancels
+  and disposes the wire agent immediately, `session/delete` also removes
+  the persisted dsh store entry; stock runtimes keep the local-only
+  fallback.
 
 ## Next
 
-1. **Real session close/delete** — add `session/close` and `session/delete` to
-   wire-plus. Today `:NDSHDelete` is client-side only: the wire agent keeps
-   running until the runtime exits and the dsh store entry remains on disk.
-   Close should cancel and drop the agent; delete should also remove the
-   persisted session. Keep the local-delete fallback for stock runtimes.
-2. **Release/install workflow** — cut `vX.Y.Z` tags and pin stable installs at
+1. **Release/install workflow** — cut `vX.Y.Z` tags and pin stable installs at
    `version = "^X.Y"`; keep the dev machine on `dir = ~/workspace/ndsh`.
    Document update → nvim restart (Lua modules are cached per process) and
    enable lazy's notify-only checker. ndsh has no tags today, so
    `:Lazy update` tracks every push to `main`.
-3. **Approval diffs** — approval cards already correlate `tool/call`
+2. **Approval diffs** — approval cards already correlate `tool/call`
    arguments via callId; render a real file-edit diff. Either enrich the
    approval request in wire-plus with the pending call arguments, or render
    from the correlated event (works today for edit/write arguments).
-4. **Token-level streaming** — opt-in chunk notification so the chat writer's
-   incremental `append()` can render per token. Larger wire-plus change;
-   defer until the typewriter feel is wanted.
-5. **Command catalog** — the sdk profile mounts only `compact`, `goal`, and
+3. **Command catalog** — the sdk profile mounts only `compact`, `goal`, and
    `plan`; `export`, `feedback`, and `permission` resolve as plain prompts.
    Mount the provider plugins via the profile patch (spike the service deps)
    or expose `commands/list`; ndsh currently hardcodes the three for
    highlight/completion.
-6. **Wire auth flows** — dsh has PKCE browser login and pi-ai authorization
+4. **Multi-agent control center (ACP)** — the target is bigger than
+   dsh-native sessions: ndsh should manage agents running in DIFFERENT
+   harnesses. ACP (Agent Client Protocol, JSON-RPC over stdio) is becoming
+   the interop standard, and proprietary models increasingly bind to their
+   own harnesses (Claude Code, Gemini CLI, Codex, …), so a dsh-only client
+   cannot be the whole story. dsh itself already ships an ACP SERVER
+   (@deepseek-ai/dsh-acp, "automation-only ACP server for driving dsh
+   agents over JSON-RPC stdio"), so dsh agents are already drivable by any
+   ACP client — ndsh would be that client for dsh AND foreign harnesses.
+   Direction: add an ACP-client backend beside the dsh wire-plus runtime —
+   one conversation registry with multiple backends, each backend
+   normalizing prompt/stream/approval/cancel into ndsh's projection ops,
+   the winbar carrying the harness badge, the session navigator
+   aggregating all backends. Keep wire-plus for dsh-native depth
+   (history, per-session routes, permission presets); use ACP wherever it
+   is the harness's own protocol. Milestones: (a) spike an ACP stdio
+   client against one external harness; (b) normalize its event model into
+   projection ops; (c) multi-backend registry + navigator. Related, cheaper
+   precursor: dsh-native subagent visibility — the stock wire already emits
+   subagent.started/finished and child session.event streams, all dropped
+   today; render them as inline markers / collapsible blocks in the parent
+   conversation.
+5. **Wire auth flows** — dsh has PKCE browser login and pi-ai authorization
    flows, but the SDK wire has no login method; ndsh detours through
    `dsh web`. Low priority.
-7. **dsh upgrade** — current runtime is 0.2.2-rc.5. Re-evaluate 0.2.3 when a
+6. **dsh upgrade** — current runtime is 0.2.2-rc.5. Re-evaluate 0.2.3 when a
    usable rc lands; re-verify the wire-plus patch and the action-card/fence
    rendering after the bump.
+7. **Token-level streaming (deferred, not urgent)** — opt-in chunk
+   notification (`agent/assistant-stream` → `session/stream`) so the chat
+   writer's incremental append can render per token. Larger wire-plus
+   change (v0.6.0) plus a `stream` option, writer tail-line appends and
+   commit-reconcile in ndsh; the full design is captured in the session of
+   2026-12-04. Pick it up only if the typewriter feel is wanted.
 
 ## Perf: resume replay (fixed)
 
@@ -124,6 +148,14 @@ in `docs/features.md`; wire-level gaps and their rationale live in
    event must flip together — or keep the local echo as a distinct "queued"
    block with an indicator, and retire it when the queue is discarded
    (abort/runtime stop).
+
+2. **Markdown tables render as raw pipes** — cosmetic: the transcript shows
+   tables verbatim (`| a | b |` with uneven columns). Neither highlighter
+   helps — legacy `syntax` and treesitter both only color, never lay out;
+   fixing it means a writer-level transform in chat.append (detect
+   header/separator/row blocks, pad cells to display width, fence-tracked so
+   example tables in code blocks stay verbatim). Parked 2026-12-04: judged a
+   cosmetic limit of showing markdown in nvim, not ndsh functionality.
 
 ## Robustness (deferred)
 
