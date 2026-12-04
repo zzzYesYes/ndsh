@@ -53,6 +53,10 @@ local ndsh = require("ndsh")
 -- Seed a persisted session from a previous "process".
 local store_dir = vim.fn.tempname()
 vim.fn.mkdir(store_dir, "p")
+-- Directory the fixture reports for an agent-initiated session move.
+local moved_dir = store_dir .. "/moved-cwd"
+vim.fn.mkdir(moved_dir, "p")
+vim.env.FAKE_DSH_MOVED_CWD = moved_dir
 -- Sandbox the dsh profile too: ndsh.setup repairs the managed route block
 -- in $DSH_HOME, and a test must never touch the real ~/.dsh.
 vim.env.DSH_HOME = store_dir .. "/dsh"
@@ -543,6 +547,31 @@ end, 100)
 check("/cwd ~ expands home", home_ok)
 vim.cmd("cd " .. repo_root)
 
+-- 6f. An agent-initiated move (the working_directory tool) arrives as a
+-- working-directory/change event: the winbar and registry follow the new
+-- directory and it is granted as a sandbox write root (parity with /cwd).
+ndsh._on_send("relocate the session")
+local moved_bar = vim.wait(5000, function()
+  return winbar_text(visible_chat_win()):find("moved%-cwd") ~= nil
+end, 50)
+check("winbar follows an agent-initiated session move", moved_bar)
+local grants_file = store_dir .. "/wire_sessions.grants"
+local granted = vim.wait(5000, function()
+  if vim.fn.filereadable(grants_file) ~= 1 then
+    return false
+  end
+  return table.concat(vim.fn.readfile(grants_file), "\n"):find(moved_dir, 1, true) ~= nil
+end, 50)
+check("moved directory granted as a sandbox write root", granted)
+local registry = vim.json.decode(table.concat(vim.fn.readfile(store_dir .. "/sessions.json"), "\n"))
+local recorded_cwd
+for _, entry in ipairs(registry.sessions) do
+  if entry.name == "integration hello" then
+    recorded_cwd = entry.cwd
+  end
+end
+check("registry records the moved cwd", recorded_cwd == moved_dir)
+
 -- 6g. Live model switch over the wire (session/set_model): the winbar
 -- follows the new route and no new runtime boots (no restart fallback).
 local boots_file = store_dir .. "/wire_sessions.boots"
@@ -788,6 +817,20 @@ check(
   "per-session effort survives restart",
   winbar_text(visible_input_win()):find("high", 1, true) ~= nil
 )
+-- The agent-moved cwd is replayed from the wire log on resume, so the
+-- registry re-asserts the MOVED directory and re-grants it, not the one the
+-- session was originally created in.
+check(
+  "agent-moved cwd survives a restart",
+  winbar_text(visible_chat_win()):find("moved%-cwd") ~= nil
+)
+local moved_grants = 0
+for _, line in ipairs(vim.fn.readfile(grants_file)) do
+  if line == moved_dir then
+    moved_grants = moved_grants + 1
+  end
+end
+check("resume re-grants the moved writable root", moved_grants >= 2)
 
 -- 6o. The bang variants change the runtime default and every live session.
 vim.ui.select = function(items, _, on_choice)

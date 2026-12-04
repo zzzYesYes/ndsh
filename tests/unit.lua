@@ -144,6 +144,15 @@ do
     "approval/policy projects a chrome op",
     #approval == 1 and approval[1].op == "approval" and approval[1].policy == "ask"
   )
+  local moved = projection.project({ type = "working-directory/change", data = { cwd = "/w/moved" } })
+  check(
+    "working-directory/change projects a cwd op",
+    #moved == 1 and moved[1].op == "cwd" and moved[1].path == "/w/moved"
+  )
+  check(
+    "relative working-directory changes are ignored",
+    #projection.project({ type = "working-directory/change", data = { cwd = "rel" } }) == 0
+  )
 
   check(
     "wire command classification",
@@ -447,6 +456,7 @@ do
       cb(nil)
     end,
   }
+  local cwd_hook
   local conv = Conversation.new(cfg, { id = "unit-1", name = "unit" }, {
     on_send = function() end,
     should_quit = function() return false end,
@@ -458,6 +468,9 @@ do
       return frames[frame_idx]
     end,
     status_changed = function() end,
+    cwd_changed = function(c)
+      cwd_hook = c.cwd
+    end,
   })
   conv:open()
   conv:set_status("running")
@@ -510,6 +523,20 @@ do
   conv:refresh_chrome()
   chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })
   check("transcript winbar omits a missing branch", chatbar:find("main", 1, true) == nil)
+  -- A live cwd op (agent-initiated move) repaints and reaches the registry
+  -- hook; a replayed one only adopts the logged directory.
+  conv:apply_op({ op = "cwd", path = "/w/y" })
+  chatbar = vim.api.nvim_get_option_value("winbar", { win = conv.chat_win })
+  check(
+    "cwd op moves the session chrome",
+    conv.cwd == "/w/y" and chatbar:find("/w/y", 1, true) ~= nil
+  )
+  check("cwd op notifies the registry hook", cwd_hook == "/w/y")
+  cwd_hook = nil
+  conv.replaying = true
+  conv:apply_op({ op = "cwd", path = "/w/z" })
+  conv.replaying = nil
+  check("replayed cwd op does not re-grant", conv.cwd == "/w/z" and cwd_hook == nil)
   conv:hide()
   package.loaded["ndsh.git"] = real_git
 end

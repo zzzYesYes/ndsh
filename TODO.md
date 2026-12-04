@@ -31,6 +31,10 @@ in `docs/features.md`; wire-level gaps and their rationale live in
   and disposes the wire agent immediately, `session/delete` also removes
   the persisted dsh store entry; stock runtimes keep the local-only
   fallback.
+- Session directory follows the agent: a logged `working-directory/change`
+  (the `working_directory` tool) updates the winbar and registry and grants
+  the new directory as a sandbox write root; resume replays it instead of
+  re-asserting the old one.
 
 ## Next
 

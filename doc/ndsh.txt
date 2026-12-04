@@ -227,7 +227,10 @@ CHROME                                                          *ndsh-chrome*
 The message pane winbar shows the session name (● marks unread activity) and,
 right-aligned, the session's working directory plus the current git branch
 when that directory is a repository. Long paths and branches are shortened
-with an ellipsis to fit the window; the full values stay on the session.
+with an ellipsis to fit the window; the full values stay on the session. A
+directory the agent changes itself (its working_directory tool) is adopted
+from the logged working-directory/change event, and granted as a sandbox
+write root the way /cwd grants one.
 The input pane winbar shows agent status (an ASCII spinner while running),
 the active model, and the reasoning effort on the left, and on the right the
 plan/build mode (colored; follows /plan toggles via plan/mode events),

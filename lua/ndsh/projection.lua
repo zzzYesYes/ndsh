@@ -168,6 +168,14 @@ function M.project(event, replay)
       return {}
     end
     return { { op = "approval", policy = d.policy } }
+  elseif t == "working-directory/change" then
+    -- The agent moved the session itself (working_directory tool): the
+    -- winbar and registry must follow the SESSION's directory, not stay on
+    -- the one it was resumed from. Relative paths are not a session cwd.
+    if type(d.cwd) ~= "string" or not d.cwd:match("^/") then
+      return {}
+    end
+    return { { op = "cwd", path = d.cwd } }
   elseif t == "turn/end" then
     local ops = { { op = "status", text = "idle" } }
     -- A failed turn commits no messages; surface the reason visibly.

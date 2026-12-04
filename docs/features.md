@@ -50,7 +50,11 @@ across project directories, so resume works from any cwd. The message-pane
 winbar shows the SESSION's recorded cwd, right-aligned with its current git
 branch (never nvim's process cwd, so they can never disagree); `/cwd [dir]`
 moves a session — default nvim's cwd — persisted on
-the wire (`session/working-directory/set`) and re-asserted on resume. With wire-plus
+the wire (`session/working-directory/set`) and re-asserted on resume. A
+session the agent moves itself (its `working_directory` tool) is followed
+too: the `working-directory/change` event updates the registry and winbar,
+and the new directory is granted as a sandbox write root, since dsh resolves
+workspace-write against the session's immutable header cwd. With wire-plus
 installed (automatic on the managed runtime), the transcript is rebuilt from
 the wire session's durable event log (`session/history`) — real events
 replayed through the real projection, restoring folds, tool states, plan

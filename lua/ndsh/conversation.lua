@@ -70,6 +70,7 @@ end
 ---@field conn_state fun(): string runtime connection state
 ---@field spinner_frame fun(): string current animation frame
 ---@field status_changed fun() called whenever a conversation's status flips
+---@field cwd_changed fun(conv: table)|nil the agent moved the session dir
 
 ---@param cfg table resolved ndsh config
 ---@param spec { id: string, name: string }
@@ -549,6 +550,22 @@ function M:apply_op(op)
       self.approval_policy = op.policy
       if not self.replaying then
         self:refresh_chrome()
+      end
+    end
+  elseif op.op == "cwd" then
+    -- The wire session moved (working_directory tool). Replay adopts the
+    -- logged directory so a resume does not re-assert a stale one; a live
+    -- move repaints chrome and lets the registry re-grant the sandbox root.
+    if self.cwd ~= op.path then
+      self.cwd = op.path
+      self.branch_cwd = nil
+      self.branch = nil
+      if not self.replaying then
+        self:refresh_branch(true)
+        self:refresh_chrome()
+        if self.hooks.cwd_changed then
+          self.hooks.cwd_changed(self)
+        end
       end
     end
   elseif op.op == "usage" then

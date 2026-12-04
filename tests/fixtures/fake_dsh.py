@@ -38,6 +38,10 @@ session_presets = {}
 STORE = os.environ.get("FAKE_DSH_STORE")
 STOCK = os.environ.get("FAKE_DSH_STOCK")
 
+# Directory an agent-initiated working_directory move reports. The real
+# runtime logs working-directory/change and leaves permission roots fixed.
+MOVED_CWD = os.environ.get("FAKE_DSH_MOVED_CWD", "/tmp/ndsh-moved")
+
 
 def stock_mode():
     # Stock advertisement can be flipped per boot: integration restarts the
@@ -149,6 +153,10 @@ def run_query(msg, explicit_route=None):
         active = stripped != "/plan off"
         plan_state[session_id] = active
         event(session_id, "plan/mode", {"active": active})
+    if "relocate" in text:
+        # The agent moved the session itself (working_directory tool). The
+        # harness logs the move; clients follow it in chrome and registry.
+        event(session_id, "working-directory/change", {"cwd": MOVED_CWD})
     event(session_id, "assistant/message", {
         "turn": 1, "step": 1,
         "message": {"content": [
@@ -396,6 +404,10 @@ def main():
         elif method == "session/working-directory/set":
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {"cwd": msg["params"]["path"]}})
         elif method == "session/grant-writable-root":
+            p = msg["params"]
+            if STORE:
+                with open(STORE + ".grants", "a") as f:
+                    f.write(p["directory"] + "\n")
             send({"jsonrpc": "2.0", "id": msg["id"], "result": {}})
         elif method == "session/set_model":
             p = msg["params"]

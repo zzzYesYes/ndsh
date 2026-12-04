@@ -127,6 +127,31 @@ local function restore_transcript(conv)
   end
 end
 
+---A live session moved itself (the agent's working_directory tool). The
+---registry and winbar follow via the cwd op; the sandbox needs the same
+---write grant /cwd makes, because dsh resolves workspace-write against the
+---session's immutable header cwd and logs the move without widening it.
+---Deliberate policy: an agent-initiated move grants its new directory too,
+---so the sandbox boundary matches the directory the user sees. Drop the
+---grant to keep dsh's permission roots pinned to the header cwd instead.
+---@param conv table
+local function adopt_session_cwd(conv)
+  persist_save()
+  require("ndsh.log").info("session cwd moved", conv.id, conv.cwd)
+  if
+    state.runtime
+    and state.runtime.state == "ready"
+    and conv.resume_state == "live"
+    and state.runtime:supports("session/grant-writable-root")
+  then
+    state.runtime:grant_writable_root(conv.id, conv.cwd, function(err)
+      if err then
+        require("ndsh.log").warn("session cwd grant failed", conv.id, err.message or err)
+      end
+    end)
+  end
+end
+
 ---Create and register a conversation. With `stored`, restores a persisted
 ---entry as detached: its original wire id is the resume address.
 ---@param name string|nil
@@ -170,6 +195,7 @@ local function new_conversation(name, stored)
     status_changed = function()
       update_spinner()
     end,
+    cwd_changed = adopt_session_cwd,
   })
   conv.created = stored and stored.created or os.time()
   conv.last_active = stored and stored.last_active or conv.created
